@@ -3,18 +3,21 @@ import json
 import logging
 import math
 import re
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 
+import db
 import generic_foods
 
 SEARCH_URL = "https://search.openfoodfacts.org/search"
 LEGACY_URL = "https://fr.openfoodfacts.org/cgi/search.pl"
 PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product/"
 USER_AGENT = "Yaziou/1.0"
-FIELDS = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,categories_tags"
+FIELDS = ("code,product_name,product_name_fr,brands,nutriments,serving_quantity,categories_tags,"
+          "quantity,serving_size,product_quantity_unit,serving_quantity_unit")
 
 ICONS = [("chocolat", "🍫"), ("barre", "🍫"), ("biscuit", "🍪"), ("yaourt", "🥣"), ("yogurt", "🥣"),
          ("fromage", "🧀"), ("cheese", "🧀"), ("boisson", "🥤"), ("beverage", "🥤"), ("pizza", "🍕"),
@@ -37,12 +40,14 @@ def seed(conn):
             "name=excluded.name, name_en=excluded.name_en, search_name=excluded.search_name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
             "carbs=excluded.carbs, fat=excluded.fat, unit_label=excluded.unit_label, unit_grams=excluded.unit_grams",
             (f"gen:{normalize(name)}", name, name_en, normalize(f"{name} {name_en}"), icon, kcal, protein, carbs, fat, unit, grams))
+        conn.execute("UPDATE foods SET liquid = ? WHERE code = ?",
+                     (name in generic_foods.LIQUIDS, f"gen:{normalize(name)}"))
 
 
 def public(row):
     keys = ("id", "source", "name", "name_en", "brand", "icon", "kcal", "protein", "carbs", "fat",
             "unit_label", "unit_grams", "portion_only")
-    return {key: row[key] for key in keys}
+    return {**{key: row[key] for key in keys}, "liquid": bool(row["liquid"])}
 
 
 # Dernière quantité saisie par l'utilisateur, proposée par défaut.
@@ -96,6 +101,19 @@ def _number(value):
     return number if math.isfinite(number) else None
 
 
+def is_liquid(product):
+    for key in ("product_quantity_unit", "serving_quantity_unit"):
+        unit = str(product.get(key) or "").lower()
+        if unit in ("ml", "g"):
+            return unit == "ml"
+    sizes = f"{product.get('quantity') or ''} {product.get('serving_size') or ''}".lower()
+    if re.search(r"\d\s*(ml|cl|l)\b", sizes):
+        return True
+    if re.search(r"\d\s*(g|kg)\b", sizes):
+        return False
+    return "en:beverages" in (product.get("categories_tags") or [])
+
+
 def parse_product(product):
     """Convertit un produit Open Food Facts, ou None s'il est inexploitable."""
     if not isinstance(product, dict):
@@ -121,7 +139,8 @@ def parse_product(product):
     macro = lambda key: min(max(_number(nutriments.get(key)) or 0, 0), 100)
     return {"code": f"off:{code}", "name": name, "brand": brand, "icon": icon, "kcal": round(kcal, 1),
             "protein": macro("proteins_100g"), "carbs": macro("carbohydrates_100g"), "fat": macro("fat_100g"),
-            "unit_label": "part" if grams else None, "unit_grams": grams}
+            "unit_label": "part" if grams else None, "unit_grams": grams,
+            "liquid": is_liquid(product)}
 
 
 def _get_json(url):
@@ -159,16 +178,31 @@ def fetch_online(query):
     return [p for p in map(parse_product, raw) if p]
 
 
+def backfill_liquids():
+    """Détermine les boissons parmi les produits mis en cache avant que l'information soit enregistrée."""
+    with db.session() as conn:
+        codes = [r["code"] for r in conn.execute("SELECT code FROM foods WHERE source = 'off' AND liquid IS NULL "
+                                                 "AND code LIKE 'off:%'")]
+    for code in codes:
+        try:
+            data = _get_json(f"{PRODUCT_URL}{urllib.parse.quote(code[4:])}.json?fields={FIELDS}")
+            with db.session() as conn:
+                conn.execute("UPDATE foods SET liquid = ? WHERE code = ?", (is_liquid(data.get("product") or {}), code))
+        except (OSError, ValueError) as error:
+            logging.warning("boisson ? %s : %s", code, error)
+        time.sleep(1)  # limite de débit du service public
+
+
 def store(conn, products):
     """Met en cache les produits (utile à l'autocomplétion) et renvoie leurs fiches."""
     result = []
     for p in products:
         conn.execute(
-            "INSERT INTO foods (source, code, name, brand, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams) "
-            "VALUES ('off', :code, :name, :brand, :search, :icon, :kcal, :protein, :carbs, :fat, :unit_label, :unit_grams) "
+            "INSERT INTO foods (source, code, name, brand, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams, liquid) "
+            "VALUES ('off', :code, :name, :brand, :search, :icon, :kcal, :protein, :carbs, :fat, :unit_label, :unit_grams, :liquid) "
             "ON CONFLICT(code) DO UPDATE SET name=excluded.name, brand=excluded.brand, search_name=excluded.search_name, "
             "kcal=excluded.kcal, protein=excluded.protein, carbs=excluded.carbs, fat=excluded.fat, "
-            "unit_label=excluded.unit_label, unit_grams=excluded.unit_grams",
+            "unit_label=excluded.unit_label, unit_grams=excluded.unit_grams, liquid=excluded.liquid",
             {**p, "search": normalize(p["name"])})
         result.append(public(conn.execute("SELECT * FROM foods WHERE code = ?", (p["code"],)).fetchone()))
     return result

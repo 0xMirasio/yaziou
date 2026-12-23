@@ -2,15 +2,16 @@ import { MEALS, api, dial, el, fmt, guard, html, icons, onAction, openLayer, toa
 import { t } from './i18n.js';
 
 const EMOJIS = ['🍽️', '🥗', '🍝', '🍲', '🥪', '🍕', '🍔', '🥩', '🍗', '🐟', '🥚', '🧀', '🍞', '🥣', '🍎', '🥦', '🍰', '🍫', '🍪', '🥤', '☕', '🥛'];
-const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? t('portion') : '100 g'}`;
+const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? t('portion') : f.liquid ? '100 ml' : '100 g'}`;
 
 export function openQuantity(food, { initial, onSave, onDelete }) {
   const units = [];
-  if (!food.portion_only) units.push(['g', t('Grammes')]);
-  if (food.unit_grams) units.push(['unit', t(food.unit_label || 'unité')]);
+  if (!food.portion_only) units.push(['g', food.liquid ? t('Millilitres') : t('Grammes')]);
+  if (food.unit_grams) units.push(['unit', t(food.unit_label || 'unité') + (food.liquid ? ` (${fmt(food.unit_grams)} ml)` : '')]);
   const last = initial || food.last;
-  let unit = last && units.some(u => u[0] === last.unit) ? last.unit : food.unit_grams ? 'unit' : 'g';
-  const start = { g: food.unit_grams && !food.portion_only ? food.unit_grams : 100, unit: 1 };
+  // Une boisson se saisit d'abord en ml.
+  let unit = last && units.some(u => u[0] === last.unit) ? last.unit : food.unit_grams && !food.liquid ? 'unit' : 'g';
+  const start = { g: food.unit_grams && !food.portion_only ? food.unit_grams : food.liquid ? 250 : 100, unit: 1 };
   if (last && last.unit === unit) start[unit] = last.quantity;
 
   const node = el(html`<div class="sheet"><div class="grip"></div>
@@ -31,7 +32,8 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
   const build = () => {
     const value = start[unit];
     control = unit === 'g'
-      ? dial({ value, min: 1, max: Math.max(500, Math.ceil(value * 2)), nudge: 5, unit: 'g', label: t('Quantité en grammes'), onChange: update })
+      ? dial({ value, min: 1, max: Math.max(food.liquid ? 1000 : 500, Math.ceil(value * 2)), nudge: food.liquid ? 10 : 5,
+          unit: food.liquid ? 'ml' : 'g', label: food.liquid ? t('Quantité en millilitres') : t('Quantité en grammes'), onChange: update })
       : dial({ value, min: 0.5, max: Math.max(10, value * 2), step: 0.5, unit: t(food.unit_label || 'unité'), label: t('Quantité'), onChange: update });
     node.querySelector('.slot, .dial').replaceWith(control.node);
     node.querySelectorAll('[data-action=unit]').forEach(b => b.classList.toggle('on', b.dataset.v === unit));
@@ -57,7 +59,7 @@ function openCustomForm(name, onCreated) {
     <form novalidate>
       <input name="name" placeholder="${t('Nom (ex : gratin maison)')}" maxlength="80" value="${name}">
       <div class="emojis">${EMOJIS.map((e, i) => html`<button type="button" data-action="icon" class="${i ? '' : 'on'}">${e}</button>`)}</div>
-      <div class="segmented"><button type="button" data-action="basis" data-v="portion" class="on">${t('Par portion')}</button><button type="button" data-action="basis" data-v="100g">${t('Pour 100 g')}</button></div>
+      <div class="segmented"><button type="button" data-action="basis" data-v="portion" class="on">${t('Par portion')}</button><button type="button" data-action="basis" data-v="100g">${t('Pour 100 g')}</button><button type="button" data-action="basis" data-v="100ml">${t('Pour 100 ml')}</button></div>
       <input name="kcal" inputmode="decimal" placeholder="${t('Calories (kcal)')}">
       <div class="three"><input name="carbs" inputmode="decimal" placeholder="${t('Glucides')} g"><input name="protein" inputmode="decimal" placeholder="${t('Protéines')} g"><input name="fat" inputmode="decimal" placeholder="${t('Lipides')} g"></div>
       <p class="form-error" role="alert"></p>

@@ -33,3 +33,8 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Notifications : envoi en priorité haute, chaque test s'affiche séparément.
 - Notifications : l'appareil confirme au serveur la réception (diagnostic).
 
+## 1.1.0
+
+- Boissons : quantité en millilitres avec calories mises à jour en direct (la part reste proposée, avec son volume).
+- Aliments personnalisés : valeurs possibles pour 100 ml.
+

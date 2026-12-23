@@ -23,7 +23,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.0.4"
+VERSION = "1.1.0"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -292,7 +292,7 @@ def get_day(req):
     kcal = goal_for(req.conn, user_id, on, profile)
     entries = [dict(r) for r in req.conn.execute(
         "SELECT e.id, e.food_id, e.meal, e.unit, e.quantity, e.kcal, e.protein, e.carbs, e.fat, "
-        "f.name, f.name_en, f.brand, f.icon, f.unit_label FROM entries e JOIN foods f ON f.id = e.food_id "
+        "f.name, f.name_en, f.brand, f.icon, f.unit_label, f.liquid FROM entries e JOIN foods f ON f.id = e.food_id "
         "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
     exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
     return {"date": on, "entries": entries,
@@ -349,10 +349,10 @@ def create_food(req):
              for key, label in (("protein", "Protéines"), ("carbs", "Glucides"), ("fat", "Lipides"))}
     unit_grams = 100 if portion_only else None
     cursor = req.conn.execute(
-        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams, portion_only) "
-        "VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams, portion_only, liquid) "
+        "VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (req.user["id"], name, foods.normalize(name), icon, kcal, macro["protein"], macro["carbs"], macro["fat"],
-         "portion" if portion_only else None, unit_grams, int(portion_only)))
+         "portion" if portion_only else None, unit_grams, int(portion_only), body.get("basis") == "100ml"))
     return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (cursor.lastrowid,)).fetchone())
 
 
@@ -654,6 +654,7 @@ def main():
         foods.seed(conn)
         push.init(conn)
     push.start_scheduler()
+    threading.Thread(target=foods.backfill_liquids, daemon=True).start()
     port = int(os.environ.get("PORT", "4180"))
     logging.info("Yaziou %s sur le port %s", VERSION, port)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

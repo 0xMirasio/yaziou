@@ -137,7 +137,7 @@ function openMeal(meal) {
     node.querySelector('.sum').textContent = `${dayTitle(state.date)} · ${fmt(total(entries, 'kcal'))} kcal`;
     node.querySelector('.foods').innerHTML = String(entries.length ? html`${entries.map(e =>
       html`<li><button data-action="edit" data-id="${e.id}"><em>${e.icon}</em><span><strong>${foodName(e)}</strong>
-        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? 'g' : t(e.unit_label || 'unité')}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button></li>`)}`
+        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? (e.liquid ? 'ml' : 'g') : t(e.unit_label || 'unité')}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button></li>`)}`
       : html`<li class="empty">${t('Rien pour le moment.')}</li>`);
   };
   const reload = async () => { await refresh(); list(); };

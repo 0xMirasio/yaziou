@@ -8,7 +8,7 @@ FORMAT = 1
 MEALS = ("breakfast", "lunch", "dinner", "snack")
 PROFILE_KEYS = ("sex", "birth_year", "height_cm", "start_weight", "target_weight", "deficit", "target_date", "kcal_manual")
 FOOD_KEYS = ("source", "code", "name", "name_en", "brand", "icon", "kcal", "protein", "carbs", "fat",
-             "unit_label", "unit_grams", "portion_only", "deleted")
+             "unit_label", "unit_grams", "portion_only", "deleted", "liquid")
 ENTRY_KEYS = ("date", "meal", "unit", "quantity", "kcal", "protein", "carbs", "fat")
 
 
@@ -109,12 +109,12 @@ def _import(conn, user_id, data):
         name, name_en = _text(f["name"], 120), _text(f.get("name_en"), 120, optional=True)
         cursor = conn.execute(
             "INSERT INTO foods (source, owner_id, name, name_en, brand, search_name, icon, kcal, protein, carbs, fat, "
-            "unit_label, unit_grams, portion_only, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "unit_label, unit_grams, portion_only, deleted, liquid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             ("custom" if source == "custom" else "off", user_id, name, name_en, _text(f.get("brand") or "", 60),
              foods.normalize(f"{name} {name_en or ''}"), _text(f["icon"], 8), _num(f["kcal"], 0, 5000),
              _num(f["protein"], 0, 500), _num(f["carbs"], 0, 500), _num(f["fat"], 0, 500),
              _text(f.get("unit_label"), 30, optional=True), _num(f.get("unit_grams"), 0.1, 5000, optional=True),
-             int(bool(f.get("portion_only"))), int(bool(f.get("deleted")))))
+             int(bool(f.get("portion_only"))), int(bool(f.get("deleted"))), int(bool(f.get("liquid")))))
         ids[f["id"]] = cursor.lastrowid
 
     entries = _list(data["entries"], 100000)

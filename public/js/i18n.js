@@ -22,7 +22,7 @@ const EN = {
   'Ajouter une mesure de poids': 'Add a weight measure', 'Ajouter des aliments': 'Add food', 'Rien pour le moment.': 'Nothing yet.',
   'Mois précédent': 'Previous month', 'Mois suivant': 'Next month', 'dans l’objectif': 'on target', 'au-dessus': 'over', 'Revenir à aujourd’hui': 'Back to today',
   'Mesure du poids': 'Weight measure', 'Date de la mesure': 'Measure date', 'Enregistrer': 'Save', 'Poids enregistré': 'Weight saved',
-  'portion': 'serving', 'Grammes': 'Grams', 'Supprimer': 'Delete', 'Quantité en grammes': 'Quantity in grams', 'Quantité': 'Quantity',
+  'portion': 'serving', 'Grammes': 'Grams', 'Millilitres': 'Millilitres', 'Quantité en millilitres': 'Quantity in millilitres', 'Pour 100 ml': 'Per 100 ml', 'Supprimer': 'Delete', 'Quantité en grammes': 'Quantity in grams', 'Quantité': 'Quantity',
   'Modifié': 'Updated', 'Ajouté': 'Added', 'Supprimé': 'Deleted', 'Nouvel aliment': 'New food', 'Nom (ex : gratin maison)': 'Name (e.g. homemade gratin)',
   'Par portion': 'Per serving', 'Pour 100 g': 'Per 100 g', 'Calories (kcal)': 'Calories (kcal)', 'Créer': 'Create',
   'Aliment, marque ou code-barres': 'Food, brand or barcode', 'Rechercher un aliment': 'Search food', 'Créer un aliment': 'Create a food',

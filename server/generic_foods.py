@@ -3,6 +3,9 @@
 Colonnes : icône | nom | nom anglais | kcal | protéines | glucides | lipides | libellé d'unité | grammes par unité
 """
 
+LIQUIDS = {"Lait demi-écrémé", "Lait entier", "Boisson à l'avoine", "Soupe de légumes", "Soda au cola", "Jus d'orange",
+           "Café noir", "Thé sans sucre", "Bière blonde", "Vin rouge"}
+
 _TABLE = """
 🍊|Mandarine|Tangerine|47|0.8|9.2|0.3|mandarine|70
 🍊|Clémentine|Clementine|47|0.8|9.4|0.2|clémentine|70
