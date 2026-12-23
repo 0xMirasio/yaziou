@@ -1,0 +1,124 @@
+import { VERSION, api, el, fmt, formatDate, guard, html, onAction, today } from './core.js';
+import { showSetup } from './account.js';
+
+const chart = { mode: 'D', cursor: null };
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+// Points de la courbe : jours d'un mois, moyennes mensuelles d'une année ou moyennes annuelles.
+function series(weights) {
+  const { mode, cursor } = chart;
+  const [year, month] = [cursor.getFullYear(), cursor.getMonth()];
+  const average = prefix => {
+    const values = weights.filter(w => w.date.startsWith(prefix)).map(w => w.kg);
+    return values.length ? values.reduce((a, b) => a + b) / values.length : null;
+  };
+  if (mode === 'D') {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}`;
+    return { title: formatDate(`${key}-01`, { month: 'long', year: 'numeric' }),
+      points: Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => ({
+        label: String(i + 1), tick: i % 5 === 0, name: `${i + 1} ${MONTHS[month]}`, value: average(`${key}-${String(i + 1).padStart(2, '0')}`) })) };
+  }
+  if (mode === 'M') {
+    return { title: String(year), points: MONTHS.map((m, i) => ({
+      label: String(i + 1), tick: true, name: `${m} ${year}`, value: average(`${year}-${String(i + 1).padStart(2, '0')}`) })) };
+  }
+  const first = weights.length ? Number(weights[0].date.slice(0, 4)) : year;
+  const last = new Date().getFullYear();
+  const from = Math.min(first, last - 4);
+  return { title: `${from} – ${last}`, points: Array.from({ length: last - from + 1 }, (_, i) => ({
+    label: String(from + i), tick: last - from < 7 || i % 2 === 0, name: String(from + i), value: average(String(from + i)) })) };
+}
+
+function plot(points, target) {
+  const known = points.map((p, i) => ({ ...p, i })).filter(p => p.value !== null);
+  if (!known.length) return html`<p class="empty">Aucune mesure sur cette période.</p>`;
+  const values = known.map(p => p.value);
+  let low = Math.min(...values), high = Math.max(...values);
+  const showTarget = target > low - 15 && target < high + 15;
+  if (showTarget) { low = Math.min(low, target); high = Math.max(high, target); }
+  low = Math.floor(low - 1); high = Math.ceil(high + 1);
+  const x = i => 34 + i * (296 / Math.max(1, points.length - 1));
+  const y = v => 14 + (high - v) / (high - low) * 156;
+  const path = known.map((p, n) => `${n ? 'L' : 'M'}${x(p.i)} ${y(p.value)}`).join(' ');
+  return html`<svg viewBox="0 0 342 196" class="chart">
+    ${[high, (high + low) / 2, low].map(v => html`<line x1="34" x2="330" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="28" y="${y(v) + 4}" class="y">${fmt(v, 1)}</text>`)}
+    ${showTarget ? html`<line x1="34" x2="330" y1="${y(target)}" y2="${y(target)}" class="target"/>` : ''}
+    <path d="${path}" class="line"/>
+    ${known.map(p => html`<circle cx="${x(p.i)}" cy="${y(p.value)}" r="4.500" class="point"/>
+      <circle cx="${x(p.i)}" cy="${y(p.value)}" r="12" class="hit" data-action="point" data-tip="${p.name} : ${fmt(p.value, 1)} kg"/>`)}
+    ${points.map((p, i) => p.tick ? html`<text x="${x(i)}" y="190" class="x">${p.label}</text>` : '')}
+  </svg>`;
+}
+
+export async function loadProfile(root, username, onLogout) {
+  const data = await api('GET', `/stats?today=${today()}`);
+  if (!root.isConnected) return;
+  const { profile, weights } = data;
+  chart.cursor ??= new Date();
+  chart.cursor.setDate(1);
+  const bmi = profile.weight / (profile.height_cm / 100) ** 2;
+  const span = profile.start_weight - profile.target_weight;
+  const progress = span ? Math.max(0, Math.min(1, (profile.start_weight - profile.weight) / span)) : 1;
+  const change = profile.weight - profile.start_weight;
+  const tile = (value, label) => html`<div class="tile"><b>${value}</b><span>${label}</span></div>`;
+
+  const view = el(html`<div>
+    <header class="top"><div><h1>Profil</h1><span class="version">v${VERSION}</span></div></header>
+    <section class="card identity"><span class="avatar">${username[0].toUpperCase()}</span>
+      <div><strong>${username}</strong><small>${profile.sex === 'f' ? 'Femme' : 'Homme'} · ${profile.age} ans · ${fmt(profile.height_cm)} cm</small></div></section>
+
+    <section class="card goal">
+      <div class="row"><span>${fmt(profile.start_weight, 1)} kg</span><b>${fmt(progress * 100)} %</b><span>${fmt(profile.target_weight, 1)} kg</span></div>
+      <div class="bar"><i style="width:${progress * 100}%"></i></div>
+      <small>Objectif visé le ${formatDate(profile.target_date, { day: 'numeric', month: 'long', year: 'numeric' })}</small>
+    </section>
+
+    <div class="tiles">
+      ${tile(`${fmt(profile.weight, 1)} kg`, 'Poids actuel')}
+      ${tile(`${change > 0 ? '+' : ''}${fmt(change, 1)} kg`, 'Depuis le début')}
+      ${tile(fmt(bmi, 1), 'IMC')}
+      ${tile(fmt(profile.kcal), 'kcal par jour')}
+      ${tile(`🔥 ${data.streak.count}`, 'Série (jours)')}
+      ${tile(data.logged_days, 'Jours saisis')}
+    </div>
+
+    <div class="title"><h2>Évolution</h2></div>
+    <section class="card evolution">
+      <div class="segmented">${['D', 'M', 'Y'].map(m => html`<button data-action="mode" data-v="${m}">${m}</button>`)}</div>
+      <div class="month-nav"><button class="round" data-action="prev" aria-label="Période précédente">‹</button><b></b>
+        <button class="round" data-action="next" aria-label="Période suivante">›</button></div>
+      <div class="plot"></div>
+      <p class="tip muted"></p>
+    </section>
+
+    <button class="primary ghost" data-action="edit">Modifier mes informations</button>
+    <button class="link danger" data-action="logout">Se déconnecter</button>
+  </div>`);
+
+  const draw = () => {
+    const { title, points } = series(weights);
+    view.querySelector('.month-nav b').textContent = title;
+    view.querySelector('.plot').innerHTML = String(plot(points, profile.target_weight));
+    view.querySelector('.tip').textContent = 'Touchez un point pour voir la valeur.';
+    view.querySelectorAll('[data-action=mode]').forEach(b => b.classList.toggle('on', b.dataset.v === chart.mode));
+    const now = new Date();
+    const atEnd = chart.mode === 'Y' || (chart.cursor.getFullYear() >= now.getFullYear() && (chart.mode === 'M' || chart.cursor.getMonth() >= now.getMonth()));
+    view.querySelector('[data-action=next]').disabled = atEnd;
+    view.querySelector('[data-action=prev]').disabled = chart.mode === 'Y';
+  };
+  const move = step => {
+    if (chart.mode === 'D') chart.cursor.setMonth(chart.cursor.getMonth() + step);
+    else chart.cursor.setFullYear(chart.cursor.getFullYear() + step);
+    draw();
+  };
+  onAction(view, {
+    mode: button => { chart.mode = button.dataset.v; chart.cursor = new Date(); chart.cursor.setDate(1); draw(); },
+    prev: () => move(-1),
+    next: () => move(1),
+    point: target => view.querySelector('.tip').textContent = target.dataset.tip,
+    edit: () => showSetup(null, profile, () => loadProfile(root, username, onLogout)),
+    logout: guard(async () => { await api('POST', '/logout'); onLogout(); }),
+  });
+  root.replaceChildren(view);
+  draw();
+}

@@ -1,0 +1,13 @@
+# Yaziou — historique des versions
+
+## 1.0.0
+
+Première version : clone mobile de suivi alimentaire et de poids, installable sur l'écran d'accueil.
+
+- Inscription / connexion (mot de passe haché avec scrypt, session de 30 jours), migrations SQLite.
+- Assistant de configuration : sexe, âge, taille, poids, objectif, déficit (300 kcal), date cible (+1 an).
+- Home : résumé calories et macros, repas avec anneaux (rouges au-delà de 100 %), série de jours,
+  calendrier pour consulter et compléter les jours passés, saisie du poids.
+- Ajout d'aliments : historique, autocomplétion, Open Food Facts (produits français, code-barres),
+  aliments bruts, aliments personnalisés, quantité en grammes, parts ou pièces avec curseur.
+- Profil : statistiques et courbe de poids par jour, mois ou année.

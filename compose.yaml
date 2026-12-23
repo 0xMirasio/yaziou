@@ -1,0 +1,14 @@
+services:
+  yaziou:
+    build:
+      context: .
+    container_name: yaziou
+    restart: unless-stopped
+    ports:
+      - "${YAZIOU_BIND:-127.0.0.1}:4180:4180"
+    volumes:
+      - yaziou-data:/app/data
+
+volumes:
+  yaziou-data:
+    name: yaziou-data

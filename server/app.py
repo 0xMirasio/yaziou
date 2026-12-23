@@ -1,0 +1,544 @@
+import json
+import logging
+import math
+import mimetypes
+import os
+import re
+import sqlite3
+import threading
+import time
+from collections import defaultdict, deque
+from datetime import date, datetime, timedelta, timezone
+from http.cookies import CookieError, SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import auth
+import db
+import foods
+import nutrition
+
+VERSION = "1.0.0"
+PUBLIC = (Path(__file__).parent.parent / "public").resolve()
+COOKIE = "yaziou_session"
+MEALS = ("breakfast", "lunch", "dinner", "snack")
+CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class RateLimiter:
+    def __init__(self, limit, window):
+        self.limit, self.window = limit, window
+        self.hits = defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def check(self, key):
+        with self.lock:
+            now = time.monotonic()
+            if len(self.hits) > 10000:
+                self.hits.clear()
+            queue = self.hits[key]
+            while queue and queue[0] < now - self.window:
+                queue.popleft()
+            if len(queue) >= self.limit:
+                raise ApiError(429, "Trop d'essais, patientez quelques minutes.")
+            queue.append(now)
+
+
+login_limit = RateLimiter(10, 300)
+register_limit = RateLimiter(10, 3600)
+online_limit = RateLimiter(30, 60)
+
+
+# ---------- validation ----------
+
+def number(body, key, low, high, label):
+    value = body.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+        raise ApiError(400, f"{label} : valeur attendue entre {low} et {high}.")
+    return value
+
+
+def day(value, past_only=True):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ApiError(400, "Date invalide.")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        raise ApiError(400, "Date invalide.")
+    # Un jour de marge : le client peut être en avance sur UTC.
+    if past_only and not date(2000, 1, 1) <= parsed <= datetime.now(timezone.utc).date() + timedelta(days=1):
+        raise ApiError(400, "Date hors limites.")
+    return value
+
+
+# ---------- domaine ----------
+
+def get_profile(conn, user_id):
+    return conn.execute("SELECT * FROM profiles WHERE user_id = ?", (user_id,)).fetchone()
+
+
+def require_profile(conn, user_id):
+    profile = get_profile(conn, user_id)
+    if not profile:
+        raise ApiError(409, "Profil à configurer.")
+    return profile
+
+
+def weight_on(conn, user_id, on, profile):
+    row = conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 1",
+                       (user_id, on)).fetchone()
+    return row["kg"] if row else profile["start_weight"]
+
+
+def snapshot_goal(conn, user_id, on):
+    profile = require_profile(conn, user_id)
+    kcal = nutrition.targets(profile, weight_on(conn, user_id, on, profile))["kcal"]
+    conn.execute("INSERT OR IGNORE INTO day_goals VALUES (?, ?, ?)", (user_id, on, kcal))
+
+
+def goal_for(conn, user_id, on, profile):
+    row = conn.execute("SELECT kcal FROM day_goals WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
+    return row["kcal"] if row else nutrition.targets(profile, weight_on(conn, user_id, on, profile))["kcal"]
+
+
+def streak(conn, user_id, today):
+    """Jours consécutifs avec au moins un aliment ; la série d'hier reste vivante jusqu'à ce soir."""
+    days = {r[0] for r in conn.execute("SELECT DISTINCT date FROM entries WHERE user_id = ?", (user_id,))}
+    cursor = date.fromisoformat(today)
+    filled_today = today in days
+    if not filled_today:
+        cursor -= timedelta(days=1)
+    count = 0
+    while cursor.isoformat() in days:
+        count += 1
+        cursor -= timedelta(days=1)
+    return {"count": count, "today": filled_today}
+
+
+def profile_payload(conn, user_id, today):
+    profile = get_profile(conn, user_id)
+    if not profile:
+        return None
+    weight = weight_on(conn, user_id, today, profile)
+    data = dict(profile)
+    del data["user_id"]
+    data["age"] = date.today().year - profile["birth_year"]
+    data["weight"] = weight
+    data.update(nutrition.targets(profile, weight))
+    return data
+
+
+def entry_values(food, unit, quantity):
+    if unit == "g" and not food["portion_only"]:
+        grams = number({"q": quantity}, "q", 1, 5000, "Quantité (g)")
+    elif unit == "unit" and food["unit_grams"]:
+        grams = number({"q": quantity}, "q", 0.25, 100, "Quantité") * food["unit_grams"]
+    else:
+        raise ApiError(400, "Unité non disponible pour cet aliment.")
+    return [round(food[key] * grams / 100, 2) for key in ("kcal", "protein", "carbs", "fat")]
+
+
+# ---------- routes ----------
+
+ROUTES = []
+
+
+def route(method, pattern, public=False):
+    def register(function):
+        ROUTES.append((method, re.compile(pattern + r"\Z"), function, public))
+        return function
+    return register
+
+
+@route("GET", r"/api/health", public=True)
+def health(req):
+    req.conn.execute("SELECT 1")
+    return {"ok": True, "version": VERSION}
+
+
+@route("GET", r"/api/me", public=True)
+def me(req):
+    if not req.user:
+        return {"version": VERSION, "user": None}
+    today = day(req.query.get("today"))
+    return {"version": VERSION, "user": req.user["username"],
+            "profile": profile_payload(req.conn, req.user["id"], today)}
+
+
+def credentials(req):
+    username = str(req.body.get("username") or "").strip()
+    password = req.body.get("password")
+    if not isinstance(password, str):
+        password = ""
+    return username, password
+
+
+@route("POST", r"/api/register", public=True)
+def register(req):
+    register_limit.check(req.ip)
+    username, password = credentials(req)
+    if not re.fullmatch(r"[\w.@+-]{3,40}", username):
+        raise ApiError(400, "Identifiant : 3 à 40 caractères (lettres, chiffres, . _ @ + -).")
+    if not 8 <= len(password) <= 200:
+        raise ApiError(400, "Mot de passe : 8 caractères minimum.")
+    try:
+        cursor = req.conn.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                                  (username, auth.hash_password(password)))
+    except sqlite3.IntegrityError:
+        raise ApiError(409, "Cet identifiant est déjà pris.")
+    req.new_session = auth.create_session(req.conn, cursor.lastrowid)
+    return {"ok": True}
+
+
+@route("POST", r"/api/login", public=True)
+def login(req):
+    username, password = credentials(req)
+    login_limit.check((req.ip, username.lower()))
+    row = req.conn.execute("SELECT id, password_hash FROM users WHERE username = ?", (username,)).fetchone()
+    valid = auth.verify_password(password[:200], row["password_hash"] if row else auth.DUMMY_HASH)
+    if not row or not valid:
+        raise ApiError(401, "Identifiant ou mot de passe incorrect.")
+    req.new_session = auth.create_session(req.conn, row["id"])
+    return {"ok": True}
+
+
+@route("POST", r"/api/logout")
+def logout(req):
+    auth.drop_session(req.conn, req.token)
+    req.new_session = ""
+    return {"ok": True}
+
+
+@route("PUT", r"/api/profile")
+def save_profile(req):
+    body, user_id = req.body, req.user["id"]
+    today = day(body.get("today"))
+    if body.get("sex") not in ("m", "f"):
+        raise ApiError(400, "Sexe à préciser.")
+    age = int(number(body, "age", 15, 100, "Âge"))
+    height = number(body, "height_cm", 100, 250, "Taille (cm)")
+    weight = round(number(body, "weight", 30, 300, "Poids (kg)"), 1)
+    target = round(number(body, "target_weight", 30, 300, "Objectif (kg)"), 1)
+    deficit = int(number(body, "deficit", 0, 1000, "Déficit (kcal)"))
+    target_date = day(body.get("target_date"), past_only=False)
+    if target_date <= today:
+        raise ApiError(400, "La date cible doit être dans le futur.")
+    existing = get_profile(req.conn, user_id)
+    start = existing["start_weight"] if existing else weight
+    req.conn.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     (user_id, body["sex"], date.today().year - age, height, start, target, deficit, target_date))
+    if not existing or weight != weight_on(req.conn, user_id, today, existing):
+        req.conn.execute("INSERT OR REPLACE INTO weights VALUES (?, ?, ?)", (user_id, today, weight))
+    # Le nouvel objectif vaut à partir d'aujourd'hui, les jours passés gardent le leur.
+    req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ?", (user_id, today))
+    return profile_payload(req.conn, user_id, today)
+
+
+@route("GET", r"/api/day")
+def get_day(req):
+    user_id = req.user["id"]
+    on, today = day(req.query.get("date")), day(req.query.get("today"))
+    profile = require_profile(req.conn, user_id)
+    kcal = goal_for(req.conn, user_id, on, profile)
+    entries = [dict(r) for r in req.conn.execute(
+        "SELECT e.id, e.food_id, e.meal, e.unit, e.quantity, e.kcal, e.protein, e.carbs, e.fat, "
+        "f.name, f.brand, f.icon, f.unit_label FROM entries e JOIN foods f ON f.id = e.food_id "
+        "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
+    exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
+    return {"date": on, "entries": entries,
+            "goal": {"kcal": kcal, **nutrition.macros(kcal), "meals": nutrition.meal_goals(kcal)},
+            "weight": {"kg": weight_on(req.conn, user_id, on, profile), "measured": exact is not None,
+                       "target": profile["target_weight"]},
+            "streak": streak(req.conn, user_id, today)}
+
+
+@route("GET", r"/api/calendar")
+def calendar(req):
+    month = req.query.get("month", "")
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise ApiError(400, "Mois invalide.")
+    rows = req.conn.execute(
+        "SELECT e.date, SUM(e.kcal) AS kcal, g.kcal AS goal FROM entries e "
+        "LEFT JOIN day_goals g ON g.user_id = e.user_id AND g.date = e.date "
+        "WHERE e.user_id = ? AND e.date LIKE ? GROUP BY e.date", (req.user["id"], month + "-%"))
+    return {"days": {r["date"]: {"kcal": round(r["kcal"]), "goal": r["goal"]} for r in rows}}
+
+
+@route("GET", r"/api/foods")
+def list_foods(req):
+    query = req.query.get("q", "")[:80].strip()
+    scope = req.query.get("scope", "history")
+    if query:
+        return {"foods": foods.search_local(req.conn, req.user["id"], query)}
+    if scope == "custom":
+        return {"foods": foods.custom(req.conn, req.user["id"])}
+    return {"foods": foods.history(req.conn, req.user["id"])}
+
+
+@route("GET", r"/api/foods/online")
+def online_foods(req):
+    online_limit.check(req.user["id"])
+    try:
+        products = foods.fetch_online(req.query.get("q", "")[:80])
+    except OSError as error:
+        logging.warning("Open Food Facts indisponible : %s", error)
+        raise ApiError(502, "Open Food Facts ne répond pas, réessayez.")
+    return {"foods": foods.store(req.conn, products)}
+
+
+@route("POST", r"/api/foods")
+def create_food(req):
+    body = req.body
+    name = " ".join(str(body.get("name") or "").split())[:80]
+    if not name:
+        raise ApiError(400, "Nom de l'aliment requis.")
+    icon = str(body.get("icon") or "🍽️")[:8]
+    portion_only = body.get("basis") == "portion"
+    kcal = number(body, "kcal", 0, 5000 if portion_only else 900, "Calories")
+    macro = {key: number(body, key, 0, 500 if portion_only else 100, label) if body.get(key) is not None else 0
+             for key, label in (("protein", "Protéines"), ("carbs", "Glucides"), ("fat", "Lipides"))}
+    unit_grams = 100 if portion_only else None
+    cursor = req.conn.execute(
+        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams, portion_only) "
+        "VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (req.user["id"], name, foods.normalize(name), icon, kcal, macro["protein"], macro["carbs"], macro["fat"],
+         "portion" if portion_only else None, unit_grams, int(portion_only)))
+    return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (cursor.lastrowid,)).fetchone())
+
+
+@route("DELETE", r"/api/foods/(\d+)")
+def delete_food(req, food_id):
+    cursor = req.conn.execute("UPDATE foods SET deleted = 1 WHERE id = ? AND owner_id = ?",
+                              (int(food_id), req.user["id"]))
+    if not cursor.rowcount:
+        raise ApiError(404, "Aliment introuvable.")
+    return {"ok": True}
+
+
+@route("POST", r"/api/entries")
+def add_entry(req):
+    body, user_id = req.body, req.user["id"]
+    on = day(body.get("date"))
+    if body.get("meal") not in MEALS:
+        raise ApiError(400, "Repas inconnu.")
+    food_id = int(number(body, "food_id", 1, 2 ** 53, "Aliment"))
+    food = req.conn.execute("SELECT * FROM foods WHERE id = ? AND deleted = 0 AND (owner_id IS NULL OR owner_id = ?)",
+                            (food_id, user_id)).fetchone()
+    if not food:
+        raise ApiError(404, "Aliment introuvable.")
+    values = entry_values(food, body.get("unit"), body.get("quantity"))
+    snapshot_goal(req.conn, user_id, on)
+    cursor = req.conn.execute(
+        "INSERT INTO entries (user_id, food_id, date, meal, unit, quantity, kcal, protein, carbs, fat) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (user_id, food_id, on, body["meal"], body["unit"], body["quantity"], *values))
+    return {"id": cursor.lastrowid}
+
+
+def own_entry(req, entry_id):
+    row = req.conn.execute("SELECT * FROM entries WHERE id = ? AND user_id = ?",
+                           (int(entry_id), req.user["id"])).fetchone()
+    if not row:
+        raise ApiError(404, "Saisie introuvable.")
+    return row
+
+
+@route("PUT", r"/api/entries/(\d+)")
+def update_entry(req, entry_id):
+    entry = own_entry(req, entry_id)
+    # Recalcul à partir des valeurs figées de la saisie, pas de la fiche actuelle de l'aliment.
+    food = req.conn.execute("SELECT * FROM foods WHERE id = ?", (entry["food_id"],)).fetchone()
+    unit, quantity = req.body.get("unit"), req.body.get("quantity")
+    if unit == entry["unit"]:
+        number(req.body, "quantity", 0.25, 5000, "Quantité")
+        ratio = quantity / entry["quantity"]
+        values = [round(entry[key] * ratio, 2) for key in ("kcal", "protein", "carbs", "fat")]
+    else:
+        values = entry_values(food, unit, quantity)
+    req.conn.execute("UPDATE entries SET unit=?, quantity=?, kcal=?, protein=?, carbs=?, fat=? WHERE id=?",
+                     (unit, quantity, *values, entry["id"]))
+    return {"ok": True}
+
+
+@route("DELETE", r"/api/entries/(\d+)")
+def delete_entry(req, entry_id):
+    req.conn.execute("DELETE FROM entries WHERE id = ?", (own_entry(req, entry_id)["id"],))
+    return {"ok": True}
+
+
+@route("GET", r"/api/foods/(\d+)")
+def get_food(req, food_id):
+    row = req.conn.execute("SELECT * FROM foods WHERE id = ? AND (owner_id IS NULL OR owner_id = ?)",
+                           (int(food_id), req.user["id"])).fetchone()
+    if not row:
+        raise ApiError(404, "Aliment introuvable.")
+    return foods.public(row)
+
+
+@route("PUT", r"/api/weights")
+def save_weight(req):
+    require_profile(req.conn, req.user["id"])
+    on, today = day(req.body.get("date")), day(req.body.get("today"))
+    kg = round(number(req.body, "kg", 30, 300, "Poids (kg)"), 1)
+    req.conn.execute("INSERT OR REPLACE INTO weights VALUES (?, ?, ?)", (req.user["id"], on, kg))
+    # L'objectif est recalculé à partir d'aujourd'hui ; les jours passés déjà saisis gardent le leur.
+    req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ? AND (date >= ? OR date NOT IN "
+                     "(SELECT date FROM entries WHERE user_id = ?))", (req.user["id"], on, today, req.user["id"]))
+    return {"ok": True}
+
+
+@route("GET", r"/api/stats")
+def stats(req):
+    user_id = req.user["id"]
+    today = day(req.query.get("today"))
+    require_profile(req.conn, user_id)
+    weights = [dict(r) for r in req.conn.execute(
+        "SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date", (user_id,))]
+    logged = req.conn.execute("SELECT COUNT(DISTINCT date) FROM entries WHERE user_id = ?", (user_id,)).fetchone()[0]
+    return {"profile": profile_payload(req.conn, user_id, today), "weights": weights, "logged_days": logged,
+            "streak": streak(req.conn, user_id, today)}
+
+
+# ---------- HTTP ----------
+
+class Request:
+    body = {}
+    new_session = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Yaziou"
+    sys_version = ""
+    timeout = 30
+
+    def do_GET(self):
+        self.handle_any("GET")
+
+    def do_HEAD(self):
+        self.handle_any("GET")
+
+    def do_POST(self):
+        self.handle_any("POST")
+
+    def do_PUT(self):
+        self.handle_any("PUT")
+
+    def do_DELETE(self):
+        self.handle_any("DELETE")
+
+    def client_ip(self):
+        # Derrière un proxy inverse (TRUST_PROXY=1) l'adresse réelle vient de l'en-tête.
+        if os.environ.get("TRUST_PROXY") == "1":
+            return self.headers.get("X-Real-IP") or self.client_address[0]
+        return self.client_address[0]
+
+    def handle_any(self, method):
+        url = urlsplit(self.path)
+        if not url.path.startswith("/api/"):
+            return self.static(url.path) if method == "GET" else self.reply(405, {"error": "Méthode refusée."})
+        try:
+            self.reply(200, *self.dispatch(method, url))
+        except ApiError as error:
+            self.reply(error.status, {"error": str(error)})
+        except Exception:
+            logging.exception("erreur sur %s %s", method, url.path)
+            self.reply(500, {"error": "Erreur interne."})
+
+    def dispatch(self, method, url):
+        req = Request()
+        req.ip = self.client_ip()
+        req.query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie", ""))
+            req.token = cookie[COOKIE].value if COOKIE in cookie else None
+        except CookieError:
+            req.token = None
+        if method != "GET":
+            # En-tête impossible à poser depuis un autre site sans préflight : protection CSRF.
+            if self.headers.get("X-Requested-With") != "yaziou":
+                raise ApiError(403, "Requête refusée.")
+            req.body = self.read_json()
+        for verb, pattern, function, is_public in ROUTES:
+            match = pattern.match(url.path)
+            if verb != method or not match:
+                continue
+            with db.session() as conn:
+                req.conn = conn
+                req.user = auth.session_user(conn, req.token)
+                if not is_public and not req.user:
+                    raise ApiError(401, "Connexion requise.")
+                result = function(req, *match.groups())
+            return result, req.new_session
+        raise ApiError(404, "Introuvable.")
+
+    def read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= length <= 65536:
+                raise ApiError(413, "Requête trop volumineuse.")
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            raise ApiError(400, "JSON invalide.")
+        if not isinstance(body, dict):
+            raise ApiError(400, "JSON invalide.")
+        return body
+
+    def static(self, path):
+        target = (PUBLIC / (path.lstrip("/") or "index.html")).resolve()
+        if not target.is_relative_to(PUBLIC) or not target.is_file():
+            return self.reply(404, {"error": "Introuvable."})
+        data = target.read_bytes()
+        kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        if target.name == "index.html":
+            data = data.replace(b"__VERSION__", VERSION.encode())
+        self.send(200, data, kind)
+
+    def reply(self, status, payload, session=None):
+        headers = {}
+        if session is not None:
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            age = auth.SESSION_SECONDS if session else 0
+            headers["Set-Cookie"] = f"{COOKIE}={session}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}"
+        self.send(status, json.dumps(payload, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers)
+
+    def send(self, status, data, kind, headers=None):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store" if kind.startswith("application/json") else "no-cache")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def log_message(self, fmt, *args):
+        # Pas de journal d'accès : les recherches d'aliments sont privées.
+        pass
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    db.migrate()
+    with db.session() as conn:
+        foods.seed(conn)
+    port = int(os.environ.get("PORT", "4180"))
+    logging.info("Yaziou %s sur le port %s", VERSION, port)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
