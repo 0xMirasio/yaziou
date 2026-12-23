@@ -38,3 +38,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Boissons : quantité en millilitres avec calories mises à jour en direct (la part reste proposée, avec son volume).
 - Aliments personnalisés : valeurs possibles pour 100 ml.
 
+## 1.1.1
+
+- Base d'aliments intégrée étendue à plus de 8000 entrées, dont plus de 1600 liquides : table Ciqual 2025
+  (Anses) et produits vendus en France issus d'Open Food Facts, avec emojis.
+- Recherche : les noms qui commencent par la saisie passent en premier.
+

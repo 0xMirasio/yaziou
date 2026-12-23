@@ -47,6 +47,7 @@ const EN = {
   'Activer les notifications': 'Enable notifications', 'Rappel du midi (13h)': 'Lunch reminder (1 pm)', 'Rappel du soir (20h)': 'Evening reminder (8 pm)',
   'Mode debug': 'Debug mode', 'Notifications activées': 'Notifications enabled', 'Notification envoyée': 'Notification sent',
   'Notifications refusées : autorisez-les dans les réglages du téléphone.': 'Notifications blocked: allow them in your phone settings.',
+  'Données nutritionnelles : table Ciqual 2025 (Anses) et Open Food Facts (ODbL).': 'Nutrition data: Ciqual 2025 table (Anses) and Open Food Facts (ODbL).',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

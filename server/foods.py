@@ -33,15 +33,22 @@ def normalize(text):
 
 
 def seed(conn):
-    for icon, name, name_en, kcal, protein, carbs, fat, unit, grams in generic_foods.rows():
-        conn.execute(
-            "INSERT INTO foods (source, code, name, name_en, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams) "
-            "VALUES ('generic', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET "
-            "name=excluded.name, name_en=excluded.name_en, search_name=excluded.search_name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
-            "carbs=excluded.carbs, fat=excluded.fat, unit_label=excluded.unit_label, unit_grams=excluded.unit_grams",
-            (f"gen:{normalize(name)}", name, name_en, normalize(f"{name} {name_en}"), icon, kcal, protein, carbs, fat, unit, grams))
-        conn.execute("UPDATE foods SET liquid = ? WHERE code = ?",
-                     (name in generic_foods.LIQUIDS, f"gen:{normalize(name)}"))
+    """Charge la base livrée. Une ligne avec code-barres ne remplace pas une fiche déjà rafraîchie en ligne."""
+    generic, products = [], []
+    for row in generic_foods.rows():
+        row["search"] = normalize(f"{row['name']} {row['name_en'] or ''}")
+        if row["barcode"]:
+            products.append({**row, "code": f"off:{row['barcode']}"})
+        else:
+            generic.append({**row, "code": f"gen:{normalize(row['name'])}"})
+    insert = ("INSERT INTO foods (source, code, name, name_en, brand, search_name, icon, kcal, protein, carbs, fat, "
+              "unit_label, unit_grams, liquid) VALUES ('{}', :code, :name, :name_en, :brand, :search, :icon, :kcal, "
+              ":protein, :carbs, :fat, :unit_label, :unit_grams, :liquid) ON CONFLICT(code) DO ")
+    conn.executemany(insert.format("generic") + "UPDATE SET name=excluded.name, name_en=excluded.name_en, "
+                     "search_name=excluded.search_name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
+                     "carbs=excluded.carbs, fat=excluded.fat, unit_label=excluded.unit_label, "
+                     "unit_grams=excluded.unit_grams, liquid=excluded.liquid", generic)
+    conn.executemany(insert.format("off") + "NOTHING", products)
 
 
 def public(row):
@@ -79,17 +86,19 @@ def custom(conn, user_id):
     return [with_history(r) for r in rows]
 
 
-def search_local(conn, user_id, query, limit=30):
+def search_local(conn, user_id, query, limit=50):
     words = normalize(query).split()[:6]
     if not words:
         return []
     sql = _WITH_HISTORY
-    params = {"user": user_id, "limit": limit, "prefix": " ".join(words) + "%"}
+    params = {"user": user_id, "limit": limit, "prefix": " ".join(words) + "%", "word": f"% {words[0]}%", "exact": " ".join(words) + " %"}
     for i, word in enumerate(words):
         sql += f" AND (f.search_name || ' ' || lower(f.brand)) LIKE :w{i}"
         params[f"w{i}"] = f"%{word}%"
-    sql += (" ORDER BY COALESCE(h.uses, 0) DESC, (f.source != 'off') DESC,"
-            " (f.search_name LIKE :prefix) DESC, length(f.name) LIMIT :limit")
+    # Déjà utilisé, puis nom qui commence par la saisie, puis mot entier (« riz » avant « chorizo »).
+    sql += (" ORDER BY COALESCE(h.uses, 0) DESC, ((f.search_name || ' ') LIKE :exact) DESC, (f.search_name LIKE :prefix) DESC,"
+            " ((' ' || f.search_name || ' ' || lower(f.brand)) LIKE :word) DESC, (f.source != 'off') DESC,"
+            " length(f.name) LIMIT :limit")
     return [with_history(r) for r in conn.execute(sql, params)]
 
 

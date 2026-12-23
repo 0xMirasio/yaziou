@@ -35,6 +35,7 @@ export function loadSettings(root, redraw) {
       <button class="primary ghost" data-action="import">${t('Importer un profil (JSON)')}</button>
       <input type="file" accept="application/json,.json" hidden>
     </section>
+    <p class="muted center-text sources">${t('Données nutritionnelles : table Ciqual 2025 (Anses) et Open Food Facts (ODbL).')}</p>
   </div>`);
   const input = view.querySelector('input[type=file]');
   onAction(view, {

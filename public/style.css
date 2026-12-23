@@ -247,3 +247,4 @@ td + td { text-align: right; font-weight: 700; }
 .switch-row i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .switch-row[aria-checked=true] i { background: var(--accent); }
 .switch-row[aria-checked=true] i::after { transform: translateX(22px); }
+.sources { font-size: .75rem; margin-top: 16px; }
