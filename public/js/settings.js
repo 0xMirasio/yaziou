@@ -1,6 +1,7 @@
 import { VERSION, api, el, guard, html, onAction, toast, today } from './core.js';
 import { lang, setLang, t } from './i18n.js';
 import { notificationSection } from './notifications.js';
+import { garminSection } from './garmin.js';
 
 async function download() {
   const data = await api('GET', '/export');
@@ -57,5 +58,8 @@ export function loadSettings(root, redraw) {
     toast(t('Import terminé : {entries} aliments, {weights} pesées.', result));
   }));
   root.replaceChildren(view);
-  guard(async () => view.querySelector('.title').before(await notificationSection()))();
+  const slot = el('<div></div>'), first = view.querySelector('.title');
+  first.before(slot);
+  guard(async () => slot.before(await notificationSection()))();
+  guard(async () => slot.replaceWith(await garminSection()))();
 }

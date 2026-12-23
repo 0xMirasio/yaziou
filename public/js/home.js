@@ -17,6 +17,17 @@ export async function refresh() {
   if (date !== state.date || !container?.isConnected) return;
   state.day = data;
   draw();
+  if (data.sync) syncActivity(date);
+}
+
+// Garmin est interrogé après l'affichage, pour ne pas le ralentir.
+async function syncActivity(date) {
+  try {
+    const { changed } = await api('POST', '/garmin/sync', { date, today: today() });
+    if (changed && date === state.date && container?.isConnected) await refresh();
+  } catch (error) {
+    toast(error.message, true);
+  }
 }
 
 const total = (entries, key) => entries.reduce((sum, e) => sum + e[key], 0);
@@ -83,7 +94,7 @@ function draw() {
         <div><b>${fmt(eaten)}</b><span>${t('Mangées')}</span></div>
         <div class="center">${gauge(eaten, goal.kcal)}
           <div class="remaining ${left < 0 ? 'over' : ''}"><b>${fmt(Math.abs(left))}</b><span>${left < 0 ? t('En trop') : t('Restantes')}</span></div></div>
-        <div><b>0</b><span>${t('Brûlées')}</span></div>
+        <div><b>${fmt(state.day.burned)}</b><span>${t('Brûlées')}</span></div>
       </div>
       <div class="macros">
         ${bar('Glucides', total(entries, 'carbs'), goal.carbs)}
@@ -122,7 +133,7 @@ function openDetails() {
   const { entries, goal } = state.day;
   const rows = [['Calories', total(entries, 'kcal'), goal.kcal, 'kcal'], ['Glucides', total(entries, 'carbs'), goal.carbs, 'g'],
     ['Protéines', total(entries, 'protein'), goal.protein, 'g'], ['Lipides', total(entries, 'fat'), goal.fat, 'g']];
-  openLayer(sheet(`${t('Détails')} · ${dayTitle(state.date)}`, html`<table>${rows.map(([n, v, g, u]) =>
+  openLayer(sheet(`${t('Détails')} · ${dayTitle(state.date)}`, html`${state.day.burned ? html`<p class="muted">${t('Objectif {base} kcal + {burned} kcal d’activité (Garmin)', { base: fmt(goal.base), burned: fmt(state.day.burned) })}</p>` : ''}<table>${rows.map(([n, v, g, u]) =>
     html`<tr><td>${t(n)}</td><td class="${v > g ? 'over' : ''}">${fmt(v)} / ${fmt(g)} ${u}</td></tr>`)}</table>
     <table>${Object.keys(MEALS).map(k => html`<tr><td>${MEALS[k].icon} ${t(MEALS[k].name)}</td><td>${fmt(total(entries.filter(e => e.meal === k), 'kcal'))} kcal</td></tr>`)}</table>`), { sheet: true });
 }

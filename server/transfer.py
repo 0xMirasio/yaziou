@@ -28,6 +28,7 @@ def export_data(conn, user_id):
         "weights": rows("SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date", user_id),
         "day_goals": rows("SELECT date, kcal FROM day_goals WHERE user_id = ? ORDER BY date", user_id),
         "foods": food_rows,
+        "activity": rows("SELECT date, kcal, fetched_at FROM activity WHERE user_id = ? ORDER BY date", user_id),
         "entries": rows(f"SELECT food_id, {', '.join(ENTRY_KEYS)} FROM entries WHERE user_id = ? ORDER BY id", user_id),
     }
 
@@ -77,7 +78,7 @@ def import_data(conn, user_id, data):
 
 def _import(conn, user_id, data):
     _check(isinstance(data, dict) and data.get("app") == "yaziou" and data.get("format") == FORMAT)
-    for table in ("entries", "day_goals", "weights", "profiles"):
+    for table in ("entries", "day_goals", "weights", "profiles", "activity"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM foods WHERE owner_id = ?", (user_id,))
 
@@ -94,6 +95,10 @@ def _import(conn, user_id, data):
     for g in _list(data["day_goals"], 40000):
         conn.execute("INSERT OR REPLACE INTO day_goals VALUES (?, ?, ?)",
                      (user_id, _day(g["date"]), int(_num(g["kcal"], 0, 20000))))
+
+    for a in _list(data.get("activity", []), 40000):  # absent des exports antérieurs à la 1.2.0
+        conn.execute("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)",
+                     (user_id, _day(a["date"]), int(_num(a["kcal"], 0, 10000)), int(_num(a["fetched_at"], 0, 2 ** 40))))
 
     ids = {}
     for f in _list(data["foods"], 20000):

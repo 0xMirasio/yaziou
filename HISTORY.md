@@ -44,3 +44,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
   (Anses) et produits vendus en France issus d'Open Food Facts, avec emojis.
 - Recherche : les noms qui commencent par la saisie passent en premier.
 
+## 1.2.0
+
+- Paramètres : connexion à Garmin Connect avec sa clé API personnelle (chiffrée sur le serveur).
+- Les calories actives Garmin s'ajoutent à l'objectif du jour et s'affichent dans « Brûlées » ; la base de
+  calcul passe alors en sédentaire pour ne pas compter l'activité deux fois.
+

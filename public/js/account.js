@@ -109,7 +109,8 @@ export function showSetup(root, profile, onDone) {
       <div class="burst">🎯</div>
       <h2>${t('Votre objectif')}</h2>
       <p class="huge">${fmt(result.kcal)}</p><p class="muted">${t('kcal par jour')}</p>
-      <p class="muted">${t('Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · déficit {deficit}', { bmr: fmt(result.bmr), tdee: fmt(result.tdee), deficit: fmt(result.deficit) })}</p>
+      <p class="muted">${t(result.garmin ? 'Métabolisme de base {bmr} · dépense hors activité {tdee} · déficit {deficit} (l’activité Garmin s’ajoute chaque jour)'
+        : 'Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · déficit {deficit}', { bmr: fmt(result.bmr), tdee: fmt(result.tdee), deficit: fmt(result.deficit) })}</p>
       ${result.floored ? html`<p class="warning">${t('Objectif relevé au minimum conseillé de {kcal} kcal.', { kcal: fmt(result.kcal) })}</p>` : ''}
       <button class="primary">${t('C’est parti')}</button>
     </main>`);

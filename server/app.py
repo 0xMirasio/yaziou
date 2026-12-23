@@ -18,12 +18,13 @@ from zoneinfo import ZoneInfo
 import auth
 import db
 import foods
+import garmin
 import messages
 import nutrition
 import push
 import transfer
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -62,6 +63,8 @@ login_limit = RateLimiter(10, 300)
 register_limit = RateLimiter(10, 3600)
 online_limit = RateLimiter(30, 60)
 test_push_limit = RateLimiter(6, 60)
+garmin_limit = RateLimiter(20, 60)
+garmin_attempts = {}
 
 
 # ---------- validation ----------
@@ -105,15 +108,29 @@ def weight_on(conn, user_id, on, profile):
     return row["kg"] if row else profile["start_weight"]
 
 
+def linked(conn, user_id):
+    return conn.execute("SELECT * FROM garmin WHERE user_id = ?", (user_id,)).fetchone()
+
+
+def computed_goal(conn, user_id, on, profile):
+    tracked = linked(conn, user_id) is not None
+    return nutrition.targets(profile, weight_on(conn, user_id, on, profile), tracked)["kcal"]
+
+
+def burned_on(conn, user_id, on):
+    row = conn.execute("SELECT kcal FROM activity WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
+    return row["kcal"] if row else 0
+
+
 def snapshot_goal(conn, user_id, on):
     profile = require_profile(conn, user_id)
-    kcal = nutrition.targets(profile, weight_on(conn, user_id, on, profile))["kcal"]
+    kcal = computed_goal(conn, user_id, on, profile)
     conn.execute("INSERT OR IGNORE INTO day_goals VALUES (?, ?, ?)", (user_id, on, kcal))
 
 
 def goal_for(conn, user_id, on, profile):
     row = conn.execute("SELECT kcal FROM day_goals WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
-    return row["kcal"] if row else nutrition.targets(profile, weight_on(conn, user_id, on, profile))["kcal"]
+    return row["kcal"] if row else computed_goal(conn, user_id, on, profile)
 
 
 def streak(conn, user_id, today):
@@ -139,7 +156,7 @@ def profile_payload(conn, user_id, today):
     del data["user_id"]
     data["age"] = date.today().year - profile["birth_year"]
     data["weight"] = weight
-    data.update(nutrition.targets(profile, weight))
+    data.update(nutrition.targets(profile, weight, linked(conn, user_id) is not None))
     return data
 
 
@@ -289,14 +306,16 @@ def get_day(req):
     user_id = req.user["id"]
     on, today = day(req.query.get("date")), day(req.query.get("today"))
     profile = require_profile(req.conn, user_id)
-    kcal = goal_for(req.conn, user_id, on, profile)
+    base, burned = goal_for(req.conn, user_id, on, profile), burned_on(req.conn, user_id, on)
+    kcal = base + burned
     entries = [dict(r) for r in req.conn.execute(
         "SELECT e.id, e.food_id, e.meal, e.unit, e.quantity, e.kcal, e.protein, e.carbs, e.fat, "
         "f.name, f.name_en, f.brand, f.icon, f.unit_label, f.liquid FROM entries e JOIN foods f ON f.id = e.food_id "
         "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
     exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
     return {"date": on, "entries": entries,
-            "goal": {"kcal": kcal, **nutrition.macros(kcal), "meals": nutrition.meal_goals(kcal)},
+            "goal": {"kcal": kcal, "base": base, **nutrition.macros(kcal), "meals": nutrition.meal_goals(kcal)},
+            "burned": burned, "sync": needs_sync(req.conn, user_id, on, today),
             "weight": {"kg": weight_on(req.conn, user_id, on, profile), "measured": exact is not None,
                        "target": profile["target_weight"]},
             "streak": streak(req.conn, user_id, today)}
@@ -308,7 +327,8 @@ def calendar(req):
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise ApiError(400, "Mois invalide.")
     rows = req.conn.execute(
-        "SELECT e.date, SUM(e.kcal) AS kcal, g.kcal AS goal FROM entries e "
+        "SELECT e.date, SUM(e.kcal) AS kcal, g.kcal + COALESCE(a.kcal, 0) AS goal FROM entries e "
+        "LEFT JOIN activity a ON a.user_id = e.user_id AND a.date = e.date "
         "LEFT JOIN day_goals g ON g.user_id = e.user_id AND g.date = e.date "
         "WHERE e.user_id = ? AND e.date LIKE ? GROUP BY e.date", (req.user["id"], month + "-%"))
     return {"days": {r["date"]: {"kcal": round(r["kcal"]), "goal": r["goal"]} for r in rows}}
@@ -447,6 +467,93 @@ def stats(req):
     logged = req.conn.execute("SELECT COUNT(DISTINCT date) FROM entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     return {"profile": profile_payload(req.conn, user_id, today), "weights": weights, "logged_days": logged,
             "streak": streak(req.conn, user_id, today)}
+
+
+# ---------- Garmin ----------
+
+GARMIN_ERRORS = {"key": (400, "Clé Garmin refusée ou expirée : générez-en une nouvelle."),
+                 "unavailable": (502, "Garmin ne répond pas, réessayez plus tard."),
+                 "format": (502, "Réponse de Garmin non reconnue : calories actives introuvables.")}
+
+
+def needs_sync(conn, user_id, on, today):
+    """Aujourd'hui et hier évoluent encore ; un jour plus ancien n'est lu qu'une fois terminé."""
+    account = linked(conn, user_id)
+    if not account or on < account["linked_on"] or on > today or account["error"] == "key":
+        return False
+    row = conn.execute("SELECT fetched_at FROM activity WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
+    last = max(row["fetched_at"] if row else 0, garmin_attempts.get((user_id, on), 0))
+    if date.fromisoformat(on) >= date.fromisoformat(today) - timedelta(days=1):
+        return time.time() - last > 600
+    day_over = datetime.fromisoformat(on).replace(tzinfo=timezone.utc) + timedelta(days=2)
+    return last < day_over.timestamp()
+
+
+def garmin_state(conn, user_id, today):
+    account = linked(conn, user_id)
+    row = conn.execute("SELECT kcal, fetched_at FROM activity WHERE user_id = ? AND date = ?", (user_id, today)).fetchone()
+    return {"linked": account is not None,
+            "error": GARMIN_ERRORS[account["error"]][1] if account and account["error"] else None,
+            "today": row["kcal"] if row else None, "synced_at": row["fetched_at"] if row else None}
+
+
+def run_sync(user_id, on):
+    garmin_limit.check(user_id)
+    garmin_attempts[(user_id, on)] = time.time()
+    if len(garmin_attempts) > 10000:
+        garmin_attempts.clear()
+    try:
+        return garmin.sync(user_id, on)
+    except garmin.GarminError as error:
+        status, message = GARMIN_ERRORS[error.kind]
+        raise ApiError(status, message)
+
+
+@route("GET", r"/api/garmin")
+def get_garmin(req):
+    return garmin_state(req.conn, req.user["id"], day(req.query.get("today")))
+
+
+@route("PUT", r"/api/garmin")
+def link_garmin(req):
+    user_id, today = req.user["id"], day(req.body.get("today"))
+    require_profile(req.conn, user_id)
+    api_key = str(req.body.get("key") or "").strip()
+    if not re.fullmatch(r"[\x21-\x7e]{8,2000}", api_key):
+        raise ApiError(400, "Clé Garmin refusée ou expirée : générez-en une nouvelle.")
+    garmin_limit.check(user_id)
+    try:
+        token = garmin.request_token(api_key)  # vérifie la clé avant de l'enregistrer
+    except garmin.GarminError as error:
+        status, message = GARMIN_ERRORS[error.kind]
+        raise ApiError(status, message)
+    old = linked(req.conn, user_id)
+    req.conn.execute("INSERT OR REPLACE INTO garmin VALUES (?, ?, ?, ?, NULL)",
+                     (user_id, garmin.encrypt(api_key), garmin.encrypt(token), old["linked_on"] if old else today))
+    req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ?", (user_id, today))
+    return garmin_state(req.conn, user_id, today)
+
+
+@route("DELETE", r"/api/garmin")
+def unlink_garmin(req):
+    user_id, today = req.user["id"], day(req.body.get("today"))
+    req.conn.execute("DELETE FROM garmin WHERE user_id = ?", (user_id,))
+    req.conn.execute("DELETE FROM activity WHERE user_id = ? AND date >= ?", (user_id, today))
+    req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ?", (user_id, today))
+    return garmin_state(req.conn, user_id, today)
+
+
+@route("POST", r"/api/garmin/sync")
+def sync_garmin(req):
+    user_id, today = req.user["id"], day(req.body.get("today"))
+    on = day(req.body.get("date"))
+    account = linked(req.conn, user_id)
+    if not account or not account["linked_on"] <= on <= today:
+        return {"changed": False}
+    if req.body.get("force") is not True and not needs_sync(req.conn, user_id, on, today):
+        return {"changed": False}
+    kcal, changed = run_sync(user_id, on)
+    return {"changed": changed, "kcal": kcal}
 
 
 # ---------- notifications ----------
