@@ -28,3 +28,8 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Paramètres : notifications (iOS 16.4+ avec l'app sur l'écran d'accueil), rappels à 13h et à 20h activables séparément.
 - Paramètres : mode debug affichant un bouton « Notif Test » qui envoie une notification immédiate.
 
+## 1.0.4
+
+- Notifications : envoi en priorité haute, chaque test s'affiche séparément.
+- Notifications : l'appareil confirme au serveur la réception (diagnostic).
+

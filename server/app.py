@@ -23,7 +23,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -507,8 +507,20 @@ def test_push(req):
     if not row:
         raise ApiError(404, "Activez d'abord les notifications.")
     result = push.send(push.private_key(req.conn), row, row["lang"], "test")
+    logging.info("notification test (compte %s) : %s", req.user["id"], result)
     if result != "sent":
         raise ApiError(502, "Le service de notification a refusé l'envoi.")
+    return {"ok": True}
+
+
+@route("POST", r"/api/push/ack", public=True)
+def ack_push(req):
+    row = req.conn.execute("SELECT user_id FROM push_subscriptions WHERE endpoint = ?",
+                           (str(req.body.get("endpoint")),)).fetchone()
+    if row:
+        error = req.body.get("error")
+        logging.info("notification reçue par l'appareil (compte %s) : %s", row["user_id"],
+                     f"échec d'affichage {str(error)[:200]!r}" if error else "affichée")
     return {"ok": True}
 
 

@@ -65,7 +65,10 @@ def send(key, subscription, lang, kind):
         webpush(
             subscription_info={"endpoint": subscription["endpoint"],
                                "keys": {"p256dh": subscription["p256dh"], "auth": subscription["auth"]}},
-            data=json.dumps({"title": "Yaziou", "body": text, "tag": kind}),
+            # Sans tag, chaque test s'affiche au lieu de remplacer le précédent.
+            data=json.dumps({"title": "Yaziou", "body": text, "tag": None if kind == "test" else kind}),
+            # Sans urgence haute, l'envoi peut être différé (économie d'énergie).
+            headers={"Urgency": "high"},
             vapid_private_key=key, vapid_claims={"sub": SUBJECT}, ttl=3600, timeout=10)
         return "sent"
     except WebPushException as error:
