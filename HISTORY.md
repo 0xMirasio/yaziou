@@ -23,3 +23,8 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Profil : catégorie d'IMC en couleur (maigreur, normal, surpoids, obèse, maxi obèse).
 - Profil : courbe d'évolution de l'IMC sous celle du poids, sur les mêmes périodes (D/M/Y).
 
+## 1.0.3
+
+- Paramètres : notifications (iOS 16.4+ avec l'app sur l'écran d'accueil), rappels à 13h et à 20h activables séparément.
+- Paramètres : mode debug affichant un bouton « Notif Test » qui envoie une notification immédiate.
+

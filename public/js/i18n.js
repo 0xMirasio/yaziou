@@ -42,6 +42,11 @@ const EN = {
   'Exporter le profil (JSON)': 'Export profile (JSON)', 'Importer un profil (JSON)': 'Import profile (JSON)',
   'Importer ce fichier remplacera toutes vos données actuelles. Continuer ?': 'Importing this file will replace all your current data. Continue?',
   'Fichier JSON illisible.': 'Unreadable JSON file.', 'Import terminé : {entries} aliments, {weights} pesées.': 'Import done: {entries} food entries, {weights} weigh-ins.',
+  'Notifications': 'Notifications', 'Recevez un rappel pour ajouter vos repas.': 'Get a reminder to log your meals.',
+  'Sur iPhone (iOS 16.4 ou plus), ajoutez d’abord Yaziou à l’écran d’accueil puis ouvrez-le depuis son icône.': 'On iPhone (iOS 16.4 or later), first add Yaziou to your Home Screen, then open it from its icon.',
+  'Activer les notifications': 'Enable notifications', 'Rappel du midi (13h)': 'Lunch reminder (1 pm)', 'Rappel du soir (20h)': 'Evening reminder (8 pm)',
+  'Mode debug': 'Debug mode', 'Notifications activées': 'Notifications enabled', 'Notification envoyée': 'Notification sent',
+  'Notifications refusées : autorisez-les dans les réglages du téléphone.': 'Notifications blocked: allow them in your phone settings.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

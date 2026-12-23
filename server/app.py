@@ -13,15 +13,17 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import auth
 import db
 import foods
 import messages
 import nutrition
+import push
 import transfer
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -59,6 +61,7 @@ class RateLimiter:
 login_limit = RateLimiter(10, 300)
 register_limit = RateLimiter(10, 3600)
 online_limit = RateLimiter(30, 60)
+test_push_limit = RateLimiter(6, 60)
 
 
 # ---------- validation ----------
@@ -446,6 +449,69 @@ def stats(req):
             "streak": streak(req.conn, user_id, today)}
 
 
+# ---------- notifications ----------
+
+def push_state(conn, user_id, endpoint):
+    row = conn.execute("SELECT noon, evening FROM push_subscriptions WHERE endpoint = ? AND user_id = ?",
+                       (endpoint, user_id)).fetchone()
+    return {"key": push.public_key(conn), "subscribed": row is not None,
+            "noon": bool(row and row["noon"]), "evening": bool(row and row["evening"])}
+
+
+@route("GET", r"/api/push")
+def get_push(req):
+    return push_state(req.conn, req.user["id"], req.query.get("endpoint", ""))
+
+
+@route("PUT", r"/api/push")
+def save_push(req):
+    body = req.body
+    try:
+        sub = body["subscription"]
+        endpoint, p256dh, secret = sub["endpoint"], sub["keys"]["p256dh"], sub["keys"]["auth"]
+        valid = (all(isinstance(v, str) for v in (endpoint, p256dh, secret)) and len(endpoint) <= 1000
+                 and re.fullmatch(r"[A-Za-z0-9_=-]{80,100}", p256dh) and re.fullmatch(r"[A-Za-z0-9_=-]{16,40}", secret)
+                 and push.allowed_endpoint(endpoint))
+        zone = str(body["timezone"])
+        ZoneInfo(zone)
+    except (KeyError, TypeError, ValueError, OSError):
+        valid = False
+    if not valid:
+        raise ApiError(400, "Abonnement aux notifications invalide.")
+    noon, evening = body.get("noon") is True, body.get("evening") is True
+    # Activer un rappel après son heure ne doit pas le déclencher tout de suite.
+    now = datetime.now(timezone.utc)
+    sent = {kind: push.due(kind, zone, None, now) for kind in push.REMINDERS}
+    old = req.conn.execute("SELECT * FROM push_subscriptions WHERE endpoint = ?", (endpoint,)).fetchone()
+    for kind, on in (("noon", noon), ("evening", evening)):
+        if old and old[kind]:
+            sent[kind] = old[f"last_{kind}"]
+    req.conn.execute("INSERT OR REPLACE INTO push_subscriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (endpoint, req.user["id"], p256dh, secret, zone, noon, evening, sent["noon"], sent["evening"]))
+    return push_state(req.conn, req.user["id"], endpoint)
+
+
+@route("DELETE", r"/api/push")
+def delete_push(req):
+    req.conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?",
+                     (str(req.body.get("endpoint")), req.user["id"]))
+    return {"ok": True}
+
+
+@route("POST", r"/api/push/test")
+def test_push(req):
+    test_push_limit.check(req.user["id"])
+    row = req.conn.execute("SELECT p.*, u.lang FROM push_subscriptions p JOIN users u ON u.id = p.user_id "
+                           "WHERE p.endpoint = ? AND p.user_id = ?",
+                           (str(req.body.get("endpoint")), req.user["id"])).fetchone()
+    if not row:
+        raise ApiError(404, "Activez d'abord les notifications.")
+    result = push.send(push.private_key(req.conn), row, row["lang"], "test")
+    if result != "sent":
+        raise ApiError(502, "Le service de notification a refusé l'envoi.")
+    return {"ok": True}
+
+
 # ---------- HTTP ----------
 
 class Request:
@@ -574,6 +640,8 @@ def main():
     db.migrate()
     with db.session() as conn:
         foods.seed(conn)
+        push.init(conn)
+    push.start_scheduler()
     port = int(os.environ.get("PORT", "4180"))
     logging.info("Yaziou %s sur le port %s", VERSION, port)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

@@ -9,6 +9,8 @@ services:
     environment:
       # 1 derrière un proxy inverse qui renseigne X-Real-IP
       TRUST_PROXY: "${TRUST_PROXY:-0}"
+      # Contact annoncé aux services push (Apple refuse localhost)
+      VAPID_SUBJECT: "${VAPID_SUBJECT:-https://yaziou.duckdns.org}"
     volumes:
       - yaziou-data:/app/data
 

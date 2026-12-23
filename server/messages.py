@@ -30,6 +30,9 @@ EN = {
     "Déficit (kcal)": "Deficit (kcal)", "Calories": "Calories", "Protéines": "Protein", "Glucides": "Carbs",
     "Lipides": "Fat", "Quantité (g)": "Quantity (g)", "Quantité": "Quantity", "Aliment": "Food",
     "Objectif (kcal)": "Goal (kcal)",
+    "Abonnement aux notifications invalide.": "Invalid notification subscription.",
+    "Activez d'abord les notifications.": "Enable notifications first.",
+    "Le service de notification a refusé l'envoi.": "The notification service rejected the message.",
 }
 
 

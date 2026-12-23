@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DB_PATH=/app/data/yaziou.sqlite3
 
 WORKDIR /app
+RUN pip install --no-cache-dir --root-user-action=ignore pywebpush==2.5.0
 COPY server/ /app/server/
 COPY public/ /app/public/
 RUN useradd --uid 1000 --create-home app && mkdir /app/data && chown app /app/data

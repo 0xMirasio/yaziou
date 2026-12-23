@@ -1,6 +1,7 @@
 import { VERSION, api, el, fmt, formatDate, guard, html, onAction, today, dial, openLayer, toast } from './core.js';
 import { locale, t } from './i18n.js';
 import { showSetup } from './account.js';
+import { forgetPush } from './notifications.js';
 
 const chart = { mode: 'D', cursor: null };
 
@@ -145,7 +146,7 @@ export async function loadProfile(root, username, onLogout) {
     point: target => target.closest('.evolution').querySelector('.tip').textContent = target.dataset.tip,
     goal: () => openGoal(profile, () => loadProfile(root, username, onLogout)),
     edit: () => showSetup(null, profile, () => loadProfile(root, username, onLogout)),
-    logout: guard(async () => { await api('POST', '/logout'); onLogout(); }),
+    logout: guard(async () => { await forgetPush(); await api('POST', '/logout'); onLogout(); }),
   });
   root.replaceChildren(view);
   draw();
