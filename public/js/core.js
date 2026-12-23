@@ -1,3 +1,5 @@
+import { lang, locale, t } from './i18n.js';
+
 export const VERSION = document.querySelector('meta[name="version"]').content;
 export const MEALS = {
   breakfast: { name: 'Petit déjeuner', icon: '⏳' },
@@ -39,16 +41,16 @@ export async function api(method, path, body) {
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' },
+      headers: method === 'GET' ? { 'X-Lang': lang } : { 'X-Lang': lang, 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'Pas de connexion au serveur.');
+    throw new ApiError(0, t('Pas de connexion au serveur.'));
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401 && path !== '/login') dispatchEvent(new Event('yaziou:logout'));
-    throw new ApiError(response.status, data.error || 'Erreur ' + response.status);
+    throw new ApiError(response.status, data.error || t('Erreur') + ' ' + response.status);
   }
   return data;
 }
@@ -58,13 +60,13 @@ export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
 export const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const today = () => iso(new Date());
 export const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return iso(d); };
-export const formatDate = (s, options) => parseDate(s).toLocaleDateString('fr-FR', options);
+export const formatDate = (s, options) => parseDate(s).toLocaleDateString(locale, options);
 export function dayTitle(s) {
-  if (s === today()) return 'Aujourd’hui';
-  if (s === addDays(today(), -1)) return 'Hier';
+  if (s === today()) return t('Aujourd’hui');
+  if (s === addDays(today(), -1)) return t('Hier');
   return formatDate(s, { weekday: 'short', day: 'numeric', month: 'short' });
 }
-export const fmt = (n, digits = 0) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: digits });
+export const fmt = (n, digits = 0) => Number(n).toLocaleString(locale, { maximumFractionDigits: digits });
 
 // ---------- retours ----------
 let toastTimer;
@@ -110,12 +112,12 @@ addEventListener('popstate', event => {
 export function closeAll() { while (layers.length) pop(); }
 
 // ---------- valeur réglable : grand chiffre, curseur et boutons ----------
-export function dial({ value, min, max, step = 1, nudge = step, unit = '', label = 'Valeur', onChange }) {
+export function dial({ value, min, max, step = 1, nudge = step, unit = '', label = t('Valeur'), onChange }) {
   const node = el(html`<div class="dial">
     <div class="dial-value">
-      <button type="button" class="round" data-d="-1" aria-label="Diminuer">−</button>
+      <button type="button" class="round" data-d="-1" aria-label="${t('Diminuer')}">−</button>
       <label><input type="number" inputmode="decimal" step="any" aria-label="${label}"><span>${unit}</span></label>
-      <button type="button" class="round" data-d="1" aria-label="Augmenter">+</button>
+      <button type="button" class="round" data-d="1" aria-label="${t('Augmenter')}">+</button>
     </div>
     <input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}">
   </div>`);
@@ -146,5 +148,8 @@ export const icons = {
   flame: new Raw('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12.500 2c.6 3.5 2.4 5 4 6.800 1.500 1.700 2.500 3.500 2.500 5.700a7 7 0 0 1-14 0c0-2.400 1.100-4.200 2.600-5.700.2 1.400.9 2.400 2 2.900C9 8 10 4.500 12.500 2Z"/></svg>'),
   home: new Raw('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.700 3.200a2 2 0 0 1 2.600 0l7 6A2 2 0 0 1 21 10.700V19a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-8.300a2 2 0 0 1 .7-1.500Z"/></svg>'),
   user: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="9.500" r="3.200"/><path d="M6 19c1.300-2.600 3.500-3.800 6-3.800s4.700 1.200 6 3.800"/></svg>'),
+  settings: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>'),
   custom: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8a2.100 2.100 0 0 0-3-3L5 16Z"/><path d="M14 7l3 3M5 4v4M3 6h4"/></svg>'),
 };
+
+export const foodName = f => (lang === 'en' && f.name_en) || f.name;

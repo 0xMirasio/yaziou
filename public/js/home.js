@@ -1,4 +1,5 @@
-import { MEALS, VERSION, api, dayTitle, dial, el, fmt, formatDate, guard, html, icons, iso, onAction, openLayer, parseDate, toast, today } from './core.js';
+import { MEALS, VERSION, api, dayTitle, dial, el, fmt, formatDate, guard, html, icons, iso, onAction, openLayer, parseDate, toast, today, foodName } from './core.js';
+import { t } from './i18n.js';
 import { openAdd, openQuantity } from './add.js';
 
 export const state = { date: today(), followToday: true, day: null };
@@ -33,7 +34,7 @@ function gauge(eaten, goal) {
 
 function bar(label, value, goal) {
   const ratio = goal ? value / goal : 0;
-  return html`<div class="macro ${ratio > 1 ? 'over' : ''}"><span>${label}</span>
+  return html`<div class="macro ${ratio > 1 ? 'over' : ''}"><span>${t(label)}</span>
     <div class="bar"><i style="width:max(10px, ${Math.min(100, ratio * 100)}%)"></i></div>
     <b>${fmt(value)} / ${fmt(goal)} g</b></div>`;
 }
@@ -49,18 +50,18 @@ function mealRow(key, entries, goal) {
           ${goal && kcal ? html`<circle cx="40" cy="40" r="36" class="fill" stroke-dasharray="${Math.min(ratio, 1) * length} ${length}"/>` : ''}</svg>
         <em>${MEALS[key].icon}</em>
       </span>
-      <span class="meal-text"><strong>${MEALS[key].name} →</strong><small>${sub}</small></span>
+      <span class="meal-text"><strong>${t(MEALS[key].name)} →</strong><small>${sub}</small></span>
     </button>
-    <button class="add ${kcal || goal ? 'bright' : ''}" data-action="add" data-meal="${key}" aria-label="Ajouter : ${MEALS[key].name}">+</button>
+    <button class="add ${kcal || goal ? 'bright' : ''}" data-action="add" data-meal="${key}" aria-label="${t('Ajouter')} : ${t(MEALS[key].name)}">+</button>
   </li>`;
 }
 
 function banner(isToday) {
-  if (!isToday) return '🗓️ Journée passée';
+  if (!isToday) return `🗓️ ${t('Journée passée')}`;
   const hour = new Date().getHours();
   const now = hour >= 6 && hour < 10 ? 'Petit déjeuner' : hour >= 12 && hour < 14 ? 'Déjeuner'
     : hour >= 19 && hour < 22 ? 'Dîner' : 'Jeûnez';
-  return `🦊 Maintenant : ${now}`;
+  return `🦊 ${t('Maintenant')} : ${t(now)}`;
 }
 
 function draw() {
@@ -71,18 +72,18 @@ function draw() {
     <header class="top">
       <div><h1>${dayTitle(state.date)}</h1><span class="version">v${VERSION}</span></div>
       <div class="pill">
-        <span class="streak ${streak.today ? 'lit' : ''}" aria-label="Série : ${streak.count} jours">${icons.flame}<b>${streak.count}</b></span>
-        <button data-action="calendar" aria-label="Calendrier">${icons.calendar}</button>
+        <span class="streak ${streak.today ? 'lit' : ''}" aria-label="${t('Série (jours)')} : ${streak.count}">${icons.flame}<b>${streak.count}</b></span>
+        <button data-action="calendar" aria-label="${t('Calendrier')}">${icons.calendar}</button>
       </div>
     </header>
 
-    <div class="title"><h2>Résumé</h2><button class="link" data-action="details">Détails</button></div>
+    <div class="title"><h2>${t('Résumé')}</h2><button class="link" data-action="details">${t('Détails')}</button></div>
     <section class="card summary">
       <div class="energy">
-        <div><b>${fmt(eaten)}</b><span>Mangées</span></div>
+        <div><b>${fmt(eaten)}</b><span>${t('Mangées')}</span></div>
         <div class="center">${gauge(eaten, goal.kcal)}
-          <div class="remaining ${left < 0 ? 'over' : ''}"><b>${fmt(Math.abs(left))}</b><span>${left < 0 ? 'En trop' : 'Restantes'}</span></div></div>
-        <div><b>0</b><span>Brûlées</span></div>
+          <div class="remaining ${left < 0 ? 'over' : ''}"><b>${fmt(Math.abs(left))}</b><span>${left < 0 ? t('En trop') : t('Restantes')}</span></div></div>
+        <div><b>0</b><span>${t('Brûlées')}</span></div>
       </div>
       <div class="macros">
         ${bar('Glucides', total(entries, 'carbs'), goal.carbs)}
@@ -92,14 +93,14 @@ function draw() {
       <div class="banner">${banner(state.date === today())}</div>
     </section>
 
-    <div class="title"><h2>Alimentation</h2></div>
+    <div class="title"><h2>${t('Alimentation')}</h2></div>
     <ul class="card meals">${Object.keys(MEALS).map(key => mealRow(key, entries.filter(e => e.meal === key), goal.meals[key]))}</ul>
 
-    <div class="title"><h2>Poids</h2></div>
+    <div class="title"><h2>${t('Poids')}</h2></div>
     <section class="card weight">
       <div><b>${fmt(weight.kg, 1)} kg</b>
-        <small>${weight.measured ? 'Mesuré ce jour' : 'Dernière mesure'} · objectif ${fmt(weight.target, 1)} kg</small></div>
-      <button class="add bright" data-action="weight" aria-label="Ajouter une mesure de poids">+</button>
+        <small>${weight.measured ? t('Mesuré ce jour') : t('Dernière mesure')} · ${t('objectif')} ${fmt(weight.target, 1)} kg</small></div>
+      <button class="add bright" data-action="weight" aria-label="${t('Ajouter une mesure de poids')}">+</button>
     </section>
   </div>`);
   onAction(view, {
@@ -121,23 +122,23 @@ function openDetails() {
   const { entries, goal } = state.day;
   const rows = [['Calories', total(entries, 'kcal'), goal.kcal, 'kcal'], ['Glucides', total(entries, 'carbs'), goal.carbs, 'g'],
     ['Protéines', total(entries, 'protein'), goal.protein, 'g'], ['Lipides', total(entries, 'fat'), goal.fat, 'g']];
-  openLayer(sheet(`Détails · ${dayTitle(state.date)}`, html`<table>${rows.map(([n, v, g, u]) =>
-    html`<tr><td>${n}</td><td class="${v > g ? 'over' : ''}">${fmt(v)} / ${fmt(g)} ${u}</td></tr>`)}</table>
-    <table>${Object.keys(MEALS).map(k => html`<tr><td>${MEALS[k].icon} ${MEALS[k].name}</td><td>${fmt(total(entries.filter(e => e.meal === k), 'kcal'))} kcal</td></tr>`)}</table>`), { sheet: true });
+  openLayer(sheet(`${t('Détails')} · ${dayTitle(state.date)}`, html`<table>${rows.map(([n, v, g, u]) =>
+    html`<tr><td>${t(n)}</td><td class="${v > g ? 'over' : ''}">${fmt(v)} / ${fmt(g)} ${u}</td></tr>`)}</table>
+    <table>${Object.keys(MEALS).map(k => html`<tr><td>${MEALS[k].icon} ${t(MEALS[k].name)}</td><td>${fmt(total(entries.filter(e => e.meal === k), 'kcal'))} kcal</td></tr>`)}</table>`), { sheet: true });
 }
 
 function openMeal(meal) {
-  const node = el(html`<div class="page"><header class="bar-top"><button class="round" data-action="back" aria-label="Retour">‹</button>
-    <h3>${MEALS[meal].name}</h3><span></span></header>
+  const node = el(html`<div class="page"><header class="bar-top"><button class="round" data-action="back" aria-label="${t('Retour')}">‹</button>
+    <h3>${t(MEALS[meal].name)}</h3><span></span></header>
     <p class="muted center-text sum"></p><ul class="foods"></ul>
-    <button class="primary" data-action="add">Ajouter des aliments</button></div>`);
+    <button class="primary" data-action="add">${t('Ajouter des aliments')}</button></div>`);
   const list = () => {
     const entries = state.day.entries.filter(e => e.meal === meal);
     node.querySelector('.sum').textContent = `${dayTitle(state.date)} · ${fmt(total(entries, 'kcal'))} kcal`;
     node.querySelector('.foods').innerHTML = String(entries.length ? html`${entries.map(e =>
-      html`<li><button data-action="edit" data-id="${e.id}"><em>${e.icon}</em><span><strong>${e.name}</strong>
-        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? 'g' : e.unit_label || 'unité'}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button></li>`)}`
-      : html`<li class="empty">Rien pour le moment.</li>`);
+      html`<li><button data-action="edit" data-id="${e.id}"><em>${e.icon}</em><span><strong>${foodName(e)}</strong>
+        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? 'g' : t(e.unit_label || 'unité')}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button></li>`)}`
+      : html`<li class="empty">${t('Rien pour le moment.')}</li>`);
   };
   const reload = async () => { await refresh(); list(); };
   const close = openLayer(node);
@@ -160,10 +161,10 @@ function openMeal(meal) {
 async function openCalendar() {
   let month = parseDate(state.date);
   month.setDate(1);
-  const node = sheet('Calendrier', html`<div class="month-nav"><button class="round" data-action="prev" aria-label="Mois précédent">‹</button><b></b>
-    <button class="round" data-action="next" aria-label="Mois suivant">›</button></div>
-    <div class="calendar"></div><p class="muted day-legend"><span>●</span> dans l’objectif &nbsp; <span class="over">●</span> au-dessus</p>
-    <button class="primary" data-action="today">Revenir à aujourd’hui</button>`);
+  const node = sheet(t('Calendrier'), html`<div class="month-nav"><button class="round" data-action="prev" aria-label="${t('Mois précédent')}">‹</button><b></b>
+    <button class="round" data-action="next" aria-label="${t('Mois suivant')}">›</button></div>
+    <div class="calendar"></div><p class="muted day-legend"><span>●</span> ${t('dans l’objectif')} &nbsp; <span class="over">●</span> ${t('au-dessus')}</p>
+    <button class="primary" data-action="today">${t('Revenir à aujourd’hui')}</button>`);
   let request = 0;
   const draw = guard(async () => {
     const key = iso(month).slice(0, 7), mine = ++request;
@@ -174,7 +175,7 @@ async function openCalendar() {
     const offset = (month.getDay() + 6) % 7;
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     node.querySelector('.calendar').innerHTML = String(html`
-      ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => html`<span>${d}</span>`)}
+      ${Array.from({ length: 7 }, (_, i) => html`<span>${formatDate(`2024-01-0${i + 1}`, { weekday: 'narrow' })}</span>`)}
       ${Array.from({ length: offset }, () => html`<i></i>`)}
       ${Array.from({ length: count }, (_, i) => {
         const date = `${key}-${String(i + 1).padStart(2, '0')}`, info = days[date];
@@ -201,17 +202,17 @@ async function openCalendar() {
 }
 
 function openWeight() {
-  const node = sheet('Mesure du poids', html`<input type="date" max="${today()}" value="${state.date}" aria-label="Date de la mesure">
-    <div class="slot"></div><button class="primary" data-action="save">Enregistrer</button>`);
+  const node = sheet(t('Mesure du poids'), html`<input type="date" max="${today()}" value="${state.date}" aria-label="${t('Date de la mesure')}">
+    <div class="slot"></div><button class="primary" data-action="save">${t('Enregistrer')}</button>`);
   const base = Math.round(state.day.weight.kg);
-  const value = dial({ value: state.day.weight.kg, min: Math.max(30, base - 10), max: Math.min(300, base + 10), step: 0.1, unit: 'kg', label: 'Poids' });
+  const value = dial({ value: state.day.weight.kg, min: Math.max(30, base - 10), max: Math.min(300, base + 10), step: 0.1, unit: 'kg', label: t('Poids') });
   node.querySelector('.slot').replaceWith(value.node);
   const close = openLayer(node, { sheet: true });
   onAction(node, {
     save: guard(async () => {
       await api('PUT', '/weights', { date: node.querySelector('input[type=date]').value, kg: value.value, today: today() });
       close();
-      toast('Poids enregistré');
+      toast(t('Poids enregistré'));
       await refresh();
     }),
   });

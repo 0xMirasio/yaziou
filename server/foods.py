@@ -30,17 +30,17 @@ def normalize(text):
 
 
 def seed(conn):
-    for icon, name, kcal, protein, carbs, fat, unit, grams in generic_foods.rows():
+    for icon, name, name_en, kcal, protein, carbs, fat, unit, grams in generic_foods.rows():
         conn.execute(
-            "INSERT INTO foods (source, code, name, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams) "
-            "VALUES ('generic', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET "
-            "name=excluded.name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
+            "INSERT INTO foods (source, code, name, name_en, search_name, icon, kcal, protein, carbs, fat, unit_label, unit_grams) "
+            "VALUES ('generic', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET "
+            "name=excluded.name, name_en=excluded.name_en, search_name=excluded.search_name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
             "carbs=excluded.carbs, fat=excluded.fat, unit_label=excluded.unit_label, unit_grams=excluded.unit_grams",
-            (f"gen:{normalize(name)}", name, normalize(name), icon, kcal, protein, carbs, fat, unit, grams))
+            (f"gen:{normalize(name)}", name, name_en, normalize(f"{name} {name_en}"), icon, kcal, protein, carbs, fat, unit, grams))
 
 
 def public(row):
-    keys = ("id", "source", "name", "brand", "icon", "kcal", "protein", "carbs", "fat",
+    keys = ("id", "source", "name", "name_en", "brand", "icon", "kcal", "protein", "carbs", "fat",
             "unit_label", "unit_grams", "portion_only")
     return {key: row[key] for key in keys}
 

@@ -1,24 +1,25 @@
-import { MEALS, api, dial, el, fmt, guard, html, icons, onAction, openLayer, toast, dayTitle } from './core.js';
+import { MEALS, api, dial, el, fmt, guard, html, icons, onAction, openLayer, toast, dayTitle, foodName } from './core.js';
+import { t } from './i18n.js';
 
 const EMOJIS = ['🍽️', '🥗', '🍝', '🍲', '🥪', '🍕', '🍔', '🥩', '🍗', '🐟', '🥚', '🧀', '🍞', '🥣', '🍎', '🥦', '🍰', '🍫', '🍪', '🥤', '☕', '🥛'];
-const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? 'portion' : '100 g'}`;
+const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? t('portion') : '100 g'}`;
 
 export function openQuantity(food, { initial, onSave, onDelete }) {
   const units = [];
-  if (!food.portion_only) units.push(['g', 'Grammes']);
-  if (food.unit_grams) units.push(['unit', food.unit_label || 'unité']);
+  if (!food.portion_only) units.push(['g', t('Grammes')]);
+  if (food.unit_grams) units.push(['unit', t(food.unit_label || 'unité')]);
   const last = initial || food.last;
   let unit = last && units.some(u => u[0] === last.unit) ? last.unit : food.unit_grams ? 'unit' : 'g';
   const start = { g: food.unit_grams && !food.portion_only ? food.unit_grams : 100, unit: 1 };
   if (last && last.unit === unit) start[unit] = last.quantity;
 
   const node = el(html`<div class="sheet"><div class="grip"></div>
-    <div class="food-head"><em>${food.icon}</em><span><strong>${food.name}</strong><small>${food.brand || describe(food)}</small></span></div>
+    <div class="food-head"><em>${food.icon}</em><span><strong>${foodName(food)}</strong><small>${food.brand || describe(food)}</small></span></div>
     <div class="segmented">${units.map(([v, label]) => html`<button data-action="unit" data-v="${v}">${label}</button>`)}</div>
     <div class="slot"></div>
-    <div class="live"><p><b></b> kcal</p><ul><li>Glucides <b data-k="carbs"></b></li><li>Protéines <b data-k="protein"></b></li><li>Lipides <b data-k="fat"></b></li></ul></div>
-    <button class="primary" data-action="save">${initial ? 'Enregistrer' : 'Ajouter'}</button>
-    ${onDelete ? html`<button class="link danger" data-action="delete">Supprimer</button>` : ''}
+    <div class="live"><p><b></b> kcal</p><ul><li>${t('Glucides')} <b data-k="carbs"></b></li><li>${t('Protéines')} <b data-k="protein"></b></li><li>${t('Lipides')} <b data-k="fat"></b></li></ul></div>
+    <button class="primary" data-action="save">${initial ? t('Enregistrer') : t('Ajouter')}</button>
+    ${onDelete ? html`<button class="link danger" data-action="delete">${t('Supprimer')}</button>` : ''}
   </div>`);
 
   let control;
@@ -30,8 +31,8 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
   const build = () => {
     const value = start[unit];
     control = unit === 'g'
-      ? dial({ value, min: 1, max: Math.max(500, Math.ceil(value * 2)), nudge: 5, unit: 'g', label: 'Quantité en grammes', onChange: update })
-      : dial({ value, min: 0.5, max: Math.max(10, value * 2), step: 0.5, unit: food.unit_label || 'unité', label: 'Quantité', onChange: update });
+      ? dial({ value, min: 1, max: Math.max(500, Math.ceil(value * 2)), nudge: 5, unit: 'g', label: t('Quantité en grammes'), onChange: update })
+      : dial({ value, min: 0.5, max: Math.max(10, value * 2), step: 0.5, unit: t(food.unit_label || 'unité'), label: t('Quantité'), onChange: update });
     node.querySelector('.slot, .dial').replaceWith(control.node);
     node.querySelectorAll('[data-action=unit]').forEach(b => b.classList.toggle('on', b.dataset.v === unit));
     update(control.value);
@@ -44,23 +45,23 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
   })();
   onAction(node, {
     unit: button => { start[unit] = control.value; unit = button.dataset.v; build(); },
-    save: button => submit(button, () => onSave({ unit, quantity: control.value }), initial ? 'Modifié' : 'Ajouté'),
-    delete: button => submit(button, onDelete, 'Supprimé'),
+    save: button => submit(button, () => onSave({ unit, quantity: control.value }), initial ? t('Modifié') : t('Ajouté')),
+    delete: button => submit(button, onDelete, t('Supprimé')),
   });
   build();
 }
 
 function openCustomForm(name, onCreated) {
   let basis = 'portion', icon = EMOJIS[0];
-  const node = el(html`<div class="sheet"><div class="grip"></div><h3>Nouvel aliment</h3>
+  const node = el(html`<div class="sheet"><div class="grip"></div><h3>${t('Nouvel aliment')}</h3>
     <form novalidate>
-      <input name="name" placeholder="Nom (ex : gratin maison)" maxlength="80" value="${name}">
+      <input name="name" placeholder="${t('Nom (ex : gratin maison)')}" maxlength="80" value="${name}">
       <div class="emojis">${EMOJIS.map((e, i) => html`<button type="button" data-action="icon" class="${i ? '' : 'on'}">${e}</button>`)}</div>
-      <div class="segmented"><button type="button" data-action="basis" data-v="portion" class="on">Par portion</button><button type="button" data-action="basis" data-v="100g">Pour 100 g</button></div>
-      <input name="kcal" inputmode="decimal" placeholder="Calories (kcal)">
-      <div class="three"><input name="carbs" inputmode="decimal" placeholder="Glucides g"><input name="protein" inputmode="decimal" placeholder="Protéines g"><input name="fat" inputmode="decimal" placeholder="Lipides g"></div>
+      <div class="segmented"><button type="button" data-action="basis" data-v="portion" class="on">${t('Par portion')}</button><button type="button" data-action="basis" data-v="100g">${t('Pour 100 g')}</button></div>
+      <input name="kcal" inputmode="decimal" placeholder="${t('Calories (kcal)')}">
+      <div class="three"><input name="carbs" inputmode="decimal" placeholder="${t('Glucides')} g"><input name="protein" inputmode="decimal" placeholder="${t('Protéines')} g"><input name="fat" inputmode="decimal" placeholder="${t('Lipides')} g"></div>
       <p class="form-error" role="alert"></p>
-      <button class="primary">Créer</button>
+      <button class="primary">${t('Créer')}</button>
     </form></div>`);
   const close = openLayer(node, { sheet: true });
   const pick = (selector, button) => node.querySelectorAll(selector).forEach(b => b.classList.toggle('on', b === button));
@@ -86,13 +87,13 @@ function openCustomForm(name, onCreated) {
 
 export function openAdd(meal, date, onChange) {
   const node = el(html`<div class="page">
-    <header class="bar-top"><button class="round" data-action="back" aria-label="Retour">‹</button>
-      <h3>${MEALS[meal].name}<small>${dayTitle(date)}</small></h3><span></span></header>
+    <header class="bar-top"><button class="round" data-action="back" aria-label="${t('Retour')}">‹</button>
+      <h3>${t(MEALS[meal].name)}<small>${dayTitle(date)}</small></h3><span></span></header>
     <div class="search">
-      <input type="search" placeholder="Aliment, marque ou code-barres" enterkeyhint="search" autocomplete="off" aria-label="Rechercher un aliment">
-      <button class="round" data-action="custom" aria-label="Créer un aliment">${icons.custom}</button>
+      <input type="search" placeholder="${t('Aliment, marque ou code-barres')}" enterkeyhint="search" autocomplete="off" aria-label="${t('Rechercher un aliment')}">
+      <button class="round" data-action="custom" aria-label="${t('Créer un aliment')}">${icons.custom}</button>
     </div>
-    <div class="segmented tabs"><button data-action="tab" data-v="history" class="on">Historique</button><button data-action="tab" data-v="custom">Mes aliments</button></div>
+    <div class="segmented tabs"><button data-action="tab" data-v="history" class="on">${t('Historique')}</button><button data-action="tab" data-v="custom">${t('Mes aliments')}</button></div>
     <ul class="foods"></ul>
     <p class="status muted center-text"></p>
   </div>`);
@@ -102,9 +103,9 @@ export function openAdd(meal, date, onChange) {
   const draw = (foods, empty) => {
     shown = foods;
     list.innerHTML = String(foods.length ? html`${foods.map((f, i) => html`<li>
-      <button data-action="pick" data-i="${i}"><em>${f.icon}</em><span><strong>${f.name}</strong>
+      <button data-action="pick" data-i="${i}"><em>${f.icon}</em><span><strong>${foodName(f)}</strong>
         <small>${f.brand ? f.brand + ' · ' : ''}${describe(f)}</small></span><b class="plus">+</b></button>
-      ${tab === 'custom' && !input.value.trim() ? html`<button class="trash" data-action="remove" data-i="${i}" aria-label="Supprimer ${f.name}">✕</button>` : ''}
+      ${tab === 'custom' && !input.value.trim() ? html`<button class="trash" data-action="remove" data-i="${i}" aria-label="${t('Supprimer')} ${foodName(f)}">✕</button>` : ''}
     </li>`)}` : html`<li class="empty">${empty}</li>`);
   };
 
@@ -115,22 +116,22 @@ export function openAdd(meal, date, onChange) {
     status.textContent = '';
     if (!query) {
       const { foods } = await api('GET', `/foods?scope=${tab}`);
-      if (mine === sequence) draw(foods, tab === 'custom' ? 'Créez vos aliments avec le crayon ci-dessus.' : 'Vos aliments déjà saisis apparaîtront ici.');
+      if (mine === sequence) draw(foods, tab === 'custom' ? t('Créez vos aliments avec le crayon ci-dessus.') : t('Vos aliments déjà saisis apparaîtront ici.'));
       return;
     }
     const local = (await api('GET', `/foods?q=${encodeURIComponent(query)}`)).foods;
     if (mine !== sequence) return;
-    draw(local, 'Aucun aliment connu.');
+    draw(local, t('Aucun aliment connu.'));
     if (query.length < 3) return;
-    status.textContent = 'Recherche dans Open Food Facts…';
+    status.textContent = t('Recherche dans Open Food Facts…');
     // Attendre une pause dans la frappe avant d'interroger le service public.
     timer = setTimeout(async () => {
       try {
         const online = (await api('GET', `/foods/online?q=${encodeURIComponent(query)}`)).foods;
         if (mine !== sequence) return;
         const known = new Set(local.map(f => f.id));
-        draw([...local, ...online.filter(f => !known.has(f.id))], 'Aucun résultat. Créez l’aliment avec le crayon.');
-        status.textContent = online.length ? 'Données Open Food Facts (ODbL)' : '';
+        draw([...local, ...online.filter(f => !known.has(f.id))], t('Aucun résultat. Créez l’aliment avec le crayon.'));
+        status.textContent = online.length ? t('Données Open Food Facts (ODbL)') : '';
       } catch (error) {
         if (mine === sequence) status.textContent = error.message;
       }
@@ -164,7 +165,7 @@ export function openAdd(meal, date, onChange) {
     }),
     remove: guard(async button => {
       const food = shown[button.dataset.i];
-      if (!confirm(`Supprimer « ${food.name} » ?`)) return;
+      if (!confirm(t('Supprimer « {name} » ?', { name: foodName(food) }))) return;
       await api('DELETE', `/foods/${food.id}`);
       search();
     }),

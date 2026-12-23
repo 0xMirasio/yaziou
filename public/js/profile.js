@@ -1,11 +1,12 @@
-import { VERSION, api, el, fmt, formatDate, guard, html, onAction, today } from './core.js';
+import { VERSION, api, el, fmt, formatDate, guard, html, onAction, today, dial, openLayer, toast } from './core.js';
+import { locale, t } from './i18n.js';
 import { showSetup } from './account.js';
 
 const chart = { mode: 'D', cursor: null };
-const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 // Points de la courbe : jours d'un mois, moyennes mensuelles d'une année ou moyennes annuelles.
 function series(weights) {
+  const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString(locale, { month: 'short' }));
   const { mode, cursor } = chart;
   const [year, month] = [cursor.getFullYear(), cursor.getMonth()];
   const average = prefix => {
@@ -31,7 +32,7 @@ function series(weights) {
 
 function plot(points, target) {
   const known = points.map((p, i) => ({ ...p, i })).filter(p => p.value !== null);
-  if (!known.length) return html`<p class="empty">Aucune mesure sur cette période.</p>`;
+  if (!known.length) return html`<p class="empty">${t('Aucune mesure sur cette période.')}</p>`;
   const values = known.map(p => p.value);
   let low = Math.min(...values), high = Math.max(...values);
   const showTarget = target > low - 15 && target < high + 15;
@@ -63,43 +64,48 @@ export async function loadProfile(root, username, onLogout) {
   const tile = (value, label) => html`<div class="tile"><b>${value}</b><span>${label}</span></div>`;
 
   const view = el(html`<div>
-    <header class="top"><div><h1>Profil</h1><span class="version">v${VERSION}</span></div></header>
+    <header class="top"><div><h1>${t('Profil')}</h1><span class="version">v${VERSION}</span></div></header>
     <section class="card identity"><span class="avatar">${username[0].toUpperCase()}</span>
-      <div><strong>${username}</strong><small>${profile.sex === 'f' ? 'Femme' : 'Homme'} · ${profile.age} ans · ${fmt(profile.height_cm)} cm</small></div></section>
+      <div><strong>${username}</strong><small>${profile.sex === 'f' ? t('Femme') : t('Homme')} · ${profile.age} ${t('ans')} · ${fmt(profile.height_cm)} cm</small></div></section>
 
     <section class="card goal">
       <div class="row"><span>${fmt(profile.start_weight, 1)} kg</span><b>${fmt(progress * 100)} %</b><span>${fmt(profile.target_weight, 1)} kg</span></div>
       <div class="bar"><i style="width:${progress * 100}%"></i></div>
-      <small>Objectif visé le ${formatDate(profile.target_date, { day: 'numeric', month: 'long', year: 'numeric' })}</small>
+      <small>${t('Objectif visé le')} ${formatDate(profile.target_date, { day: 'numeric', month: 'long', year: 'numeric' })}</small>
     </section>
 
     <div class="tiles">
-      ${tile(`${fmt(profile.weight, 1)} kg`, 'Poids actuel')}
-      ${tile(`${change > 0 ? '+' : ''}${fmt(change, 1)} kg`, 'Depuis le début')}
-      ${tile(fmt(bmi, 1), 'IMC')}
-      ${tile(fmt(profile.kcal), 'kcal par jour')}
-      ${tile(`🔥 ${data.streak.count}`, 'Série (jours)')}
-      ${tile(data.logged_days, 'Jours saisis')}
+      ${tile(`${fmt(profile.weight, 1)} kg`, t('Poids actuel'))}
+      ${tile(`${change > 0 ? '+' : ''}${fmt(change, 1)} kg`, t('Depuis le début'))}
+      ${tile(fmt(bmi, 1), t('IMC'))}
+      ${tile(fmt(profile.kcal), t('kcal par jour'))}
+      ${tile(`🔥 ${data.streak.count}`, t('Série (jours)'))}
+      ${tile(data.logged_days, t('Jours saisis'))}
     </div>
 
-    <div class="title"><h2>Évolution</h2></div>
+    <section class="card daily">
+      <div><b>${fmt(profile.kcal)} kcal</b><small>${profile.kcal_manual ? t('Objectif fixé à la main') : t('Objectif calculé automatiquement')}</small></div>
+      <button class="link" data-action="goal">${t('Modifier')}</button>
+    </section>
+
+    <div class="title"><h2>${t('Évolution')}</h2></div>
     <section class="card evolution">
       <div class="segmented">${['D', 'M', 'Y'].map(m => html`<button data-action="mode" data-v="${m}">${m}</button>`)}</div>
-      <div class="month-nav"><button class="round" data-action="prev" aria-label="Période précédente">‹</button><b></b>
-        <button class="round" data-action="next" aria-label="Période suivante">›</button></div>
+      <div class="month-nav"><button class="round" data-action="prev" aria-label="${t('Période précédente')}">‹</button><b></b>
+        <button class="round" data-action="next" aria-label="${t('Période suivante')}">›</button></div>
       <div class="plot"></div>
       <p class="tip muted"></p>
     </section>
 
-    <button class="primary ghost" data-action="edit">Modifier mes informations</button>
-    <button class="link danger" data-action="logout">Se déconnecter</button>
+    <button class="primary ghost" data-action="edit">${t('Modifier mes informations')}</button>
+    <button class="link danger" data-action="logout">${t('Se déconnecter')}</button>
   </div>`);
 
   const draw = () => {
     const { title, points } = series(weights);
     view.querySelector('.month-nav b').textContent = title;
     view.querySelector('.plot').innerHTML = String(plot(points, profile.target_weight));
-    view.querySelector('.tip').textContent = 'Touchez un point pour voir la valeur.';
+    view.querySelector('.tip').textContent = t('Touchez un point pour voir la valeur.');
     view.querySelectorAll('[data-action=mode]').forEach(b => b.classList.toggle('on', b.dataset.v === chart.mode));
     const now = new Date();
     const atEnd = chart.mode === 'Y' || (chart.cursor.getFullYear() >= now.getFullYear() && (chart.mode === 'M' || chart.cursor.getMonth() >= now.getMonth()));
@@ -116,9 +122,32 @@ export async function loadProfile(root, username, onLogout) {
     prev: () => move(-1),
     next: () => move(1),
     point: target => view.querySelector('.tip').textContent = target.dataset.tip,
+    goal: () => openGoal(profile, () => loadProfile(root, username, onLogout)),
     edit: () => showSetup(null, profile, () => loadProfile(root, username, onLogout)),
     logout: guard(async () => { await api('POST', '/logout'); onLogout(); }),
   });
   root.replaceChildren(view);
   draw();
+}
+
+function openGoal(profile, onSaved) {
+  const node = el(html`<div class="sheet"><div class="grip"></div><h3>${t('Objectif calorique par jour')}</h3>
+    <div class="slot"></div>
+    <p class="muted center-text">${t('Calcul automatique : {kcal} kcal', { kcal: fmt(profile.auto_kcal) })}</p>
+    <p class="warning center-text" hidden>${t('Sous le minimum conseillé de {kcal} kcal.', { kcal: fmt(profile.min_kcal) })}</p>
+    <button class="primary" data-action="save">${t('Enregistrer')}</button>
+    ${profile.kcal_manual ? html`<button class="link" data-action="auto">${t('Revenir au calcul automatique')}</button>` : ''}
+  </div>`);
+  const warning = node.querySelector('.warning');
+  const value = dial({ value: profile.kcal, min: 800, max: 4000, step: 1, nudge: 50, unit: 'kcal', label: t('Objectif'),
+    onChange: v => warning.hidden = v >= profile.min_kcal });
+  node.querySelector('.slot').replaceWith(value.node);
+  const close = openLayer(node, { sheet: true });
+  const save = guard(async kcal => {
+    await api('PUT', '/goal', { kcal, today: today() });
+    close();
+    toast(t('Objectif enregistré'));
+    await onSaved();
+  });
+  onAction(node, { save: () => save(value.value), auto: () => save(null) });
 }

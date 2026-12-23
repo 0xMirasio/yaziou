@@ -1,0 +1,70 @@
+// Le texte français sert de clé ; EN donne sa traduction.
+const EN = {
+  'Pas de connexion au serveur.': 'Cannot reach the server.', 'Erreur': 'Error', 'Aujourd’hui': 'Today', 'Hier': 'Yesterday',
+  'Valeur': 'Value', 'Diminuer': 'Decrease', 'Augmenter': 'Increase', 'Retour': 'Back',
+  'Petit déjeuner': 'Breakfast', 'Déjeuner': 'Lunch', 'Dîner': 'Dinner', 'En-cas': 'Snacks', 'Jeûnez': 'Fast',
+  'Créez votre compte pour commencer.': 'Create your account to get started.', 'Content de vous revoir.': 'Good to see you again.',
+  'Identifiant ou e-mail': 'Username or email', 'Mot de passe (8 caractères min.)': 'Password (8 characters min.)', 'Mot de passe': 'Password',
+  'Créer mon compte': 'Create my account', 'Se connecter': 'Sign in', 'J’ai déjà un compte': 'I already have an account', 'Créer un compte': 'Create an account',
+  'Vous êtes…': 'You are…', 'Pour estimer votre métabolisme.': 'To estimate your metabolism.', 'Femme': 'Female', 'Homme': 'Male',
+  'Votre âge': 'Your age', 'ans': 'years', 'Âge': 'Age', 'Votre taille': 'Your height', 'Taille': 'Height',
+  'Votre poids actuel': 'Your current weight', 'Poids': 'Weight', 'Votre objectif de poids': 'Your goal weight', 'Objectif': 'Goal',
+  'Déficit souhaité': 'Desired deficit', 'Calories retirées chaque jour. 300 kcal est un rythme doux.': 'Calories removed each day. 300 kcal is a gentle pace.',
+  'Déficit': 'Deficit', 'Objectif pour quand ?': 'By when?', 'Date cible': 'Target date',
+  'Pour atteindre {weight} kg le {date}, il faut un déficit moyen d’environ {needed} kcal par jour (vous avez choisi {chosen}).': 'To reach {weight} kg by {date}, you need an average deficit of about {needed} kcal per day (you chose {chosen}).',
+  'Continuer': 'Continue', 'Calculer mon objectif': 'Calculate my goal', 'Votre objectif': 'Your goal', 'kcal par jour': 'kcal per day',
+  'Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · déficit {deficit}': 'Basal metabolism {bmr} · estimated expenditure {tdee} (light activity) · deficit {deficit}',
+  'Objectif relevé au minimum conseillé de {kcal} kcal.': 'Goal raised to the recommended minimum of {kcal} kcal.',
+  'C’est parti': 'Let’s go', 'Choisissez une option.': 'Choose an option.',
+  'Journée passée': 'Past day', 'Maintenant': 'Now', 'Série (jours)': 'Streak (days)', 'Calendrier': 'Calendar', 'Résumé': 'Summary', 'Détails': 'Details',
+  'Mangées': 'Eaten', 'En trop': 'Over', 'Restantes': 'Remaining', 'Brûlées': 'Burned', 'Glucides': 'Carbs', 'Protéines': 'Protein', 'Lipides': 'Fat', 'Calories': 'Calories',
+  'Alimentation': 'Nutrition', 'Ajouter': 'Add', 'Mesuré ce jour': 'Measured that day', 'Dernière mesure': 'Last measure', 'objectif': 'goal',
+  'Ajouter une mesure de poids': 'Add a weight measure', 'Ajouter des aliments': 'Add food', 'Rien pour le moment.': 'Nothing yet.',
+  'Mois précédent': 'Previous month', 'Mois suivant': 'Next month', 'dans l’objectif': 'on target', 'au-dessus': 'over', 'Revenir à aujourd’hui': 'Back to today',
+  'Mesure du poids': 'Weight measure', 'Date de la mesure': 'Measure date', 'Enregistrer': 'Save', 'Poids enregistré': 'Weight saved',
+  'portion': 'serving', 'Grammes': 'Grams', 'Supprimer': 'Delete', 'Quantité en grammes': 'Quantity in grams', 'Quantité': 'Quantity',
+  'Modifié': 'Updated', 'Ajouté': 'Added', 'Supprimé': 'Deleted', 'Nouvel aliment': 'New food', 'Nom (ex : gratin maison)': 'Name (e.g. homemade gratin)',
+  'Par portion': 'Per serving', 'Pour 100 g': 'Per 100 g', 'Calories (kcal)': 'Calories (kcal)', 'Créer': 'Create',
+  'Aliment, marque ou code-barres': 'Food, brand or barcode', 'Rechercher un aliment': 'Search food', 'Créer un aliment': 'Create a food',
+  'Historique': 'History', 'Mes aliments': 'My foods', 'Créez vos aliments avec le crayon ci-dessus.': 'Create your foods with the pencil above.',
+  'Vos aliments déjà saisis apparaîtront ici.': 'Foods you have logged will show up here.', 'Aucun aliment connu.': 'No known food.',
+  'Recherche dans Open Food Facts…': 'Searching Open Food Facts…', 'Aucun résultat. Créez l’aliment avec le crayon.': 'No result. Create the food with the pencil.',
+  'Données Open Food Facts (ODbL)': 'Open Food Facts data (ODbL)', 'Supprimer « {name} » ?': 'Delete “{name}”?',
+  'Aucune mesure sur cette période.': 'No measure in this period.', 'Profil': 'Profile', 'Objectif visé le': 'Target date:',
+  'Poids actuel': 'Current weight', 'Depuis le début': 'Since the start', 'IMC': 'BMI', 'Jours saisis': 'Days logged', 'Évolution': 'Progress',
+  'Période précédente': 'Previous period', 'Période suivante': 'Next period', 'Modifier mes informations': 'Edit my information', 'Se déconnecter': 'Sign out',
+  'Touchez un point pour voir la valeur.': 'Tap a point to see its value.',
+  'Objectif fixé à la main': 'Goal set manually', 'Objectif calculé automatiquement': 'Goal calculated automatically', 'Modifier': 'Edit',
+  'Objectif calorique par jour': 'Daily calorie goal', 'Calcul automatique : {kcal} kcal': 'Automatic calculation: {kcal} kcal',
+  'Sous le minimum conseillé de {kcal} kcal.': 'Below the recommended minimum of {kcal} kcal.', 'Revenir au calcul automatique': 'Back to automatic calculation',
+  'Objectif enregistré': 'Goal saved', 'Paramètres': 'Settings', 'Langue': 'Language', 'Mes données': 'My data',
+  'Profil, historique du poids et journal alimentaire dans un fichier JSON.': 'Profile, weight history and food diary in a JSON file.',
+  'Exporter le profil (JSON)': 'Export profile (JSON)', 'Importer un profil (JSON)': 'Import profile (JSON)',
+  'Importer ce fichier remplacera toutes vos données actuelles. Continuer ?': 'Importing this file will replace all your current data. Continue?',
+  'Fichier JSON illisible.': 'Unreadable JSON file.', 'Import terminé : {entries} aliments, {weights} pesées.': 'Import done: {entries} food entries, {weights} weigh-ins.',
+  // unités des aliments
+  'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
+  'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',
+  'amande': 'almond', 'noix': 'walnut', 'tomate': 'tomato', 'carotte': 'carrot', 'poivron': 'pepper', 'oignon': 'onion', 'pomme de terre': 'potato',
+  'tranche': 'slice', 'croissant': 'croissant', 'pain au chocolat': 'pastry', 'crêpe': 'crepe', 'verre': 'glass', 'pot': 'pot', 'boule': 'ball/scoop',
+  'noisette': 'knob', 'cuillère': 'spoon', 'cuillère à soupe': 'tablespoon', 'œuf': 'egg', 'filet': 'fillet', 'cuisse': 'leg', 'escalope': 'escalope',
+  'steak': 'steak', 'côte': 'chop', 'saucisse': 'sausage', 'pavé': 'piece', 'boîte': 'can', 'crevette': 'shrimp', 'burger': 'burger',
+  'sandwich': 'sandwich', 'kebab': 'kebab', 'pièce': 'piece', 'bol': 'bowl', 'carré': 'square', 'morceau': 'cube', 'cookie': 'cookie',
+  'biscuit': 'biscuit', 'canette': 'can', 'tasse': 'cup', 'dose': 'scoop',
+};
+
+export let lang, locale;
+
+export function setLang(value) {
+  lang = value === 'en' ? 'en' : 'fr';
+  locale = lang === 'en' ? 'en-GB' : 'fr-FR';
+  localStorage.setItem('yaziou.lang', lang);
+  document.documentElement.lang = lang;
+}
+
+export function t(text, vars) {
+  const out = lang === 'en' ? EN[text] ?? text : text;
+  return vars ? out.replace(/\{(\w+)\}/g, (_, key) => vars[key]) : out;
+}
+
+setLang(localStorage.getItem('yaziou.lang') || (navigator.language.startsWith('fr') ? 'fr' : 'en'));

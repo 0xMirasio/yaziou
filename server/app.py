@@ -17,9 +17,11 @@ from urllib.parse import parse_qs, urlsplit
 import auth
 import db
 import foods
+import messages
 import nutrition
+import transfer
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -30,9 +32,9 @@ mimetypes.add_type("text/javascript", ".js")
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, *args):
         super().__init__(message)
-        self.status = status
+        self.status, self.message, self.values = status, message, args
 
 
 class RateLimiter:
@@ -64,7 +66,7 @@ online_limit = RateLimiter(30, 60)
 def number(body, key, low, high, label):
     value = body.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
-        raise ApiError(400, f"{label} : valeur attendue entre {low} et {high}.")
+        raise ApiError(400, "{} : valeur attendue entre {} et {}.", label, low, high)
     return value
 
 
@@ -153,9 +155,9 @@ def entry_values(food, unit, quantity):
 ROUTES = []
 
 
-def route(method, pattern, public=False):
+def route(method, pattern, public=False, max_body=65536):
     def register(function):
-        ROUTES.append((method, re.compile(pattern + r"\Z"), function, public))
+        ROUTES.append((method, re.compile(pattern + r"\Z"), function, public, max_body))
         return function
     return register
 
@@ -171,7 +173,8 @@ def me(req):
     if not req.user:
         return {"version": VERSION, "user": None}
     today = day(req.query.get("today"))
-    return {"version": VERSION, "user": req.user["username"],
+    lang = req.conn.execute("SELECT lang FROM users WHERE id = ?", (req.user["id"],)).fetchone()["lang"]
+    return {"version": VERSION, "user": req.user["username"], "lang": lang,
             "profile": profile_payload(req.conn, req.user["id"], today)}
 
 
@@ -192,8 +195,8 @@ def register(req):
     if not 8 <= len(password) <= 200:
         raise ApiError(400, "Mot de passe : 8 caractères minimum.")
     try:
-        cursor = req.conn.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                                  (username, auth.hash_password(password)))
+        cursor = req.conn.execute("INSERT INTO users (username, password_hash, lang) VALUES (?, ?, ?)",
+                                  (username, auth.hash_password(password), "en" if req.body.get("lang") == "en" else "fr"))
     except sqlite3.IntegrityError:
         raise ApiError(409, "Cet identifiant est déjà pris.")
     req.new_session = auth.create_session(req.conn, cursor.lastrowid)
@@ -235,13 +238,47 @@ def save_profile(req):
         raise ApiError(400, "La date cible doit être dans le futur.")
     existing = get_profile(req.conn, user_id)
     start = existing["start_weight"] if existing else weight
-    req.conn.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    req.conn.execute("INSERT OR REPLACE INTO profiles (user_id, sex, birth_year, height_cm, start_weight, "
+                     "target_weight, deficit, target_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                      (user_id, body["sex"], date.today().year - age, height, start, target, deficit, target_date))
     if not existing or weight != weight_on(req.conn, user_id, today, existing):
         req.conn.execute("INSERT OR REPLACE INTO weights VALUES (?, ?, ?)", (user_id, today, weight))
     # Le nouvel objectif vaut à partir d'aujourd'hui, les jours passés gardent le leur.
     req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ?", (user_id, today))
     return profile_payload(req.conn, user_id, today)
+
+
+@route("PUT", r"/api/goal")
+def save_goal(req):
+    """Objectif fixé à la main ; kcal = null revient au calcul automatique."""
+    user_id, today = req.user["id"], day(req.body.get("today"))
+    require_profile(req.conn, user_id)
+    kcal = req.body.get("kcal")
+    if kcal is not None:
+        kcal = round(number(req.body, "kcal", 800, 6000, "Objectif (kcal)"))
+    req.conn.execute("UPDATE profiles SET kcal_manual = ? WHERE user_id = ?", (kcal, user_id))
+    req.conn.execute("DELETE FROM day_goals WHERE user_id = ? AND date >= ?", (user_id, today))
+    return profile_payload(req.conn, user_id, today)
+
+
+@route("PUT", r"/api/lang")
+def save_lang(req):
+    lang = "en" if req.body.get("lang") == "en" else "fr"
+    req.conn.execute("UPDATE users SET lang = ? WHERE id = ?", (lang, req.user["id"]))
+    return {"lang": lang}
+
+
+@route("GET", r"/api/export")
+def export(req):
+    return transfer.export_data(req.conn, req.user["id"])
+
+
+@route("POST", r"/api/import", max_body=8 * 1024 * 1024)
+def import_profile(req):
+    try:
+        return transfer.import_data(req.conn, req.user["id"], req.body)
+    except transfer.Invalid:
+        raise ApiError(400, "Ce fichier n'est pas un export Yaziou valide.")
 
 
 @route("GET", r"/api/day")
@@ -252,7 +289,7 @@ def get_day(req):
     kcal = goal_for(req.conn, user_id, on, profile)
     entries = [dict(r) for r in req.conn.execute(
         "SELECT e.id, e.food_id, e.meal, e.unit, e.quantity, e.kcal, e.protein, e.carbs, e.fat, "
-        "f.name, f.brand, f.icon, f.unit_label FROM entries e JOIN foods f ON f.id = e.food_id "
+        "f.name, f.name_en, f.brand, f.icon, f.unit_label FROM entries e JOIN foods f ON f.id = e.food_id "
         "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
     exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
     return {"date": on, "entries": entries,
@@ -449,10 +486,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.reply(200, *self.dispatch(method, url))
         except ApiError as error:
-            self.reply(error.status, {"error": str(error)})
+            lang = self.headers.get("X-Lang")
+            self.reply(error.status, {"error": messages.translate(error.message, error.values, lang)})
         except Exception:
             logging.exception("erreur sur %s %s", method, url.path)
-            self.reply(500, {"error": "Erreur interne."})
+            self.reply(500, {"error": messages.translate("Erreur interne.", (), self.headers.get("X-Lang"))})
 
     def dispatch(self, method, url):
         req = Request()
@@ -467,8 +505,7 @@ class Handler(BaseHTTPRequestHandler):
             # En-tête impossible à poser depuis un autre site sans préflight : protection CSRF.
             if self.headers.get("X-Requested-With") != "yaziou":
                 raise ApiError(403, "Requête refusée.")
-            req.body = self.read_json()
-        for verb, pattern, function, is_public in ROUTES:
+        for verb, pattern, function, is_public, max_body in ROUTES:
             match = pattern.match(url.path)
             if verb != method or not match:
                 continue
@@ -477,14 +514,16 @@ class Handler(BaseHTTPRequestHandler):
                 req.user = auth.session_user(conn, req.token)
                 if not is_public and not req.user:
                     raise ApiError(401, "Connexion requise.")
+                if method != "GET":
+                    req.body = self.read_json(max_body)
                 result = function(req, *match.groups())
             return result, req.new_session
         raise ApiError(404, "Introuvable.")
 
-    def read_json(self):
+    def read_json(self, max_body):
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= length <= 65536:
+            if not 0 <= length <= max_body:
                 raise ApiError(413, "Requête trop volumineuse.")
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:

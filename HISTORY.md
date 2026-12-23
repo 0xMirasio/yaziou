@@ -11,3 +11,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Ajout d'aliments : historique, autocomplétion, Open Food Facts (produits français, code-barres),
   aliments bruts, aliments personnalisés, quantité en grammes, parts ou pièces avec curseur.
 - Profil : statistiques et courbe de poids par jour, mois ou année.
+
+## 1.0.1
+
+- Profil : l'objectif kcal/jour peut être fixé à la main (refaire la configuration revient au calcul automatique).
+- Nouvel onglet Paramètres : export et import du profil en JSON (poids, jours, aliments).
+- Choix de la langue : français ou anglais.

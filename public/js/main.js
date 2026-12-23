@@ -1,4 +1,6 @@
 import { api, closeAll, el, guard, html, icons, onAction, today } from './core.js';
+import { setLang, t } from './i18n.js';
+import { loadSettings } from './settings.js';
 import { showAuth, showSetup } from './account.js';
 import { loadHome, refresh, state } from './home.js';
 import { loadProfile } from './profile.js';
@@ -9,6 +11,7 @@ let tab = 'home';
 async function start() {
   const me = await api('GET', `/me?today=${today()}`);
   if (!me.user) return logout();
+  setLang(me.lang);
   if (!me.profile) return showSetup(root, null, start);
   showMain(me.user);
 }
@@ -24,7 +27,8 @@ function showMain(username) {
   const shell = el(html`<div class="shell"><main></main>
     <nav class="tabbar">
       <button data-action="tab" data-v="home">${icons.home}<span>Home</span></button>
-      <button data-action="tab" data-v="profile">${icons.user}<span>Profil</span></button>
+      <button data-action="tab" data-v="profile">${icons.user}<span>${t('Profil')}</span></button>
+      <button data-action="tab" data-v="settings">${icons.settings}<span>${t('Paramètres')}</span></button>
     </nav></div>`);
   const open = guard(async () => {
     shell.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === tab));
@@ -32,7 +36,8 @@ function showMain(username) {
     shell.querySelector('main').replaceChildren(page);
     window.scrollTo(0, 0);
     if (tab === 'home') await loadHome(page);
-    else await loadProfile(page, username, logout);
+    else if (tab === 'profile') await loadProfile(page, username, logout);
+    else loadSettings(page, () => showMain(username));
   });
   onAction(shell, { tab: button => { tab = button.dataset.v; open(); } });
   root.replaceChildren(shell);

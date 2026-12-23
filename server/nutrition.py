@@ -11,7 +11,9 @@ def targets(profile, weight_kg):
     tdee = bmr * ACTIVITY
     raw = tdee - profile["deficit"]
     floor = MIN_KCAL[profile["sex"]]
-    return {"bmr": round(bmr), "tdee": round(tdee), "kcal": round(max(raw, floor)), "floored": raw < floor}
+    auto, manual = round(max(raw, floor)), profile["kcal_manual"]
+    return {"bmr": round(bmr), "tdee": round(tdee), "kcal": manual or auto, "auto_kcal": auto,
+            "min_kcal": floor, "floored": raw < floor}
 
 
 def macros(kcal):
