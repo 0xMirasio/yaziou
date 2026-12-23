@@ -31,7 +31,7 @@ const EN = {
   'Recherche dans Open Food Facts…': 'Searching Open Food Facts…', 'Aucun résultat. Créez l’aliment avec le crayon.': 'No result. Create the food with the pencil.',
   'Données Open Food Facts (ODbL)': 'Open Food Facts data (ODbL)', 'Supprimer « {name} » ?': 'Delete “{name}”?',
   'Aucune mesure sur cette période.': 'No measure in this period.', 'Profil': 'Profile', 'Objectif visé le': 'Target date:',
-  'Poids actuel': 'Current weight', 'Depuis le début': 'Since the start', 'IMC': 'BMI', 'Jours saisis': 'Days logged', 'Évolution': 'Progress',
+  'Poids actuel': 'Current weight', 'Depuis le début': 'Since the start', 'IMC': 'BMI', 'Évolution de l’IMC': 'BMI progress', 'Maigreur': 'Underweight', 'Normal': 'Normal', 'Surpoids': 'Overweight', 'Obèse': 'Obese', 'Maxi obèse': 'Severely obese', 'Jours saisis': 'Days logged', 'Évolution': 'Progress',
   'Période précédente': 'Previous period', 'Période suivante': 'Next period', 'Modifier mes informations': 'Edit my information', 'Se déconnecter': 'Sign out',
   'Touchez un point pour voir la valeur.': 'Tap a point to see its value.',
   'Objectif fixé à la main': 'Goal set manually', 'Objectif calculé automatiquement': 'Goal calculated automatically', 'Modifier': 'Edit',

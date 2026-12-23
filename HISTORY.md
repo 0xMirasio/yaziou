@@ -17,3 +17,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Profil : l'objectif kcal/jour peut être fixé à la main (refaire la configuration revient au calcul automatique).
 - Nouvel onglet Paramètres : export et import du profil en JSON (poids, jours, aliments).
 - Choix de la langue : français ou anglais.
+
+## 1.0.2
+
+- Profil : catégorie d'IMC en couleur (maigreur, normal, surpoids, obèse, maxi obèse).
+- Profil : courbe d'évolution de l'IMC sous celle du poids, sur les mêmes périodes (D/M/Y).
+

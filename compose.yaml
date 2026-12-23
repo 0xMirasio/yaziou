@@ -5,7 +5,10 @@ services:
     container_name: yaziou
     restart: unless-stopped
     ports:
-      - "${YAZIOU_BIND:-127.0.0.1}:4180:4180"
+      - "${YAZIOU_BIND:-127.0.0.1}:${YAZIOU_PORT:-4180}:4180"
+    environment:
+      # 1 derrière un proxy inverse qui renseigne X-Real-IP
+      TRUST_PROXY: "${TRUST_PROXY:-0}"
     volumes:
       - yaziou-data:/app/data
 

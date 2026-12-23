@@ -4,6 +4,15 @@ import { showSetup } from './account.js';
 
 const chart = { mode: 'D', cursor: null };
 
+// Seuils OMS : borne haute exclue, libellé, couleur.
+const BMI_CLASSES = [
+  [18.5, 'Maigreur', '#7ecbff'], [25, 'Normal', '#4cd964'], [30, 'Surpoids', '#ffe14d'],
+  [40, 'Obèse', '#ff9f30'], [Infinity, 'Maxi obèse', '#ff4d4f'],
+];
+const bmiOf = (kg, heightCm) => kg / (heightCm / 100) ** 2;
+// Classement sur la valeur affichée (une décimale), pour que les deux concordent.
+const bmiClass = value => BMI_CLASSES.find(([limit]) => Math.round(value * 10) / 10 < limit);
+
 // Points de la courbe : jours d'un mois, moyennes mensuelles d'une année ou moyennes annuelles.
 function series(weights) {
   const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString(locale, { month: 'short' }));
@@ -30,12 +39,13 @@ function series(weights) {
     label: String(from + i), tick: last - from < 7 || i % 2 === 0, name: String(from + i), value: average(String(from + i)) })) };
 }
 
-function plot(points, target) {
+// `target` : ligne pointillée facultative ; `colorOf` : couleur propre à chaque point.
+function plot(points, { target = null, unit = '', colorOf } = {}) {
   const known = points.map((p, i) => ({ ...p, i })).filter(p => p.value !== null);
   if (!known.length) return html`<p class="empty">${t('Aucune mesure sur cette période.')}</p>`;
   const values = known.map(p => p.value);
   let low = Math.min(...values), high = Math.max(...values);
-  const showTarget = target > low - 15 && target < high + 15;
+  const showTarget = target !== null && target > low - 15 && target < high + 15;
   if (showTarget) { low = Math.min(low, target); high = Math.max(high, target); }
   low = Math.floor(low - 1); high = Math.ceil(high + 1);
   const x = i => 34 + i * (296 / Math.max(1, points.length - 1));
@@ -45,8 +55,8 @@ function plot(points, target) {
     ${[high, (high + low) / 2, low].map(v => html`<line x1="34" x2="330" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="28" y="${y(v) + 4}" class="y">${fmt(v, 1)}</text>`)}
     ${showTarget ? html`<line x1="34" x2="330" y1="${y(target)}" y2="${y(target)}" class="target"/>` : ''}
     <path d="${path}" class="line"/>
-    ${known.map(p => html`<circle cx="${x(p.i)}" cy="${y(p.value)}" r="4.500" class="point"/>
-      <circle cx="${x(p.i)}" cy="${y(p.value)}" r="12" class="hit" data-action="point" data-tip="${p.name} : ${fmt(p.value, 1)} kg"/>`)}
+    ${known.map(p => html`<circle cx="${x(p.i)}" cy="${y(p.value)}" r="4.500" class="point" style="${colorOf ? `stroke:${colorOf(p.value)}` : ''}"/>
+      <circle cx="${x(p.i)}" cy="${y(p.value)}" r="12" class="hit" data-action="point" data-tip="${p.name} : ${fmt(p.value, 1)}${unit}${colorOf ? ` · ${t(bmiClass(p.value)[1])}` : ''}"/>`)}
     ${points.map((p, i) => p.tick ? html`<text x="${x(i)}" y="190" class="x">${p.label}</text>` : '')}
   </svg>`;
 }
@@ -57,7 +67,8 @@ export async function loadProfile(root, username, onLogout) {
   const { profile, weights } = data;
   chart.cursor ??= new Date();
   chart.cursor.setDate(1);
-  const bmi = profile.weight / (profile.height_cm / 100) ** 2;
+  const bmi = bmiOf(profile.weight, profile.height_cm);
+  const [, status, color] = bmiClass(bmi);
   const span = profile.start_weight - profile.target_weight;
   const progress = span ? Math.max(0, Math.min(1, (profile.start_weight - profile.weight) / span)) : 1;
   const change = profile.weight - profile.start_weight;
@@ -77,7 +88,7 @@ export async function loadProfile(root, username, onLogout) {
     <div class="tiles">
       ${tile(`${fmt(profile.weight, 1)} kg`, t('Poids actuel'))}
       ${tile(`${change > 0 ? '+' : ''}${fmt(change, 1)} kg`, t('Depuis le début'))}
-      ${tile(fmt(bmi, 1), t('IMC'))}
+      <div class="tile"><b>${fmt(bmi, 1)} <em class="status" style="background:${color}">${t(status)}</em></b><span>${t('IMC')}</span></div>
       ${tile(fmt(profile.kcal), t('kcal par jour'))}
       ${tile(`🔥 ${data.streak.count}`, t('Série (jours)'))}
       ${tile(data.logged_days, t('Jours saisis'))}
@@ -93,8 +104,15 @@ export async function loadProfile(root, username, onLogout) {
       <div class="segmented">${['D', 'M', 'Y'].map(m => html`<button data-action="mode" data-v="${m}">${m}</button>`)}</div>
       <div class="month-nav"><button class="round" data-action="prev" aria-label="${t('Période précédente')}">‹</button><b></b>
         <button class="round" data-action="next" aria-label="${t('Période suivante')}">›</button></div>
-      <div class="plot"></div>
+      <div class="plot" data-chart="weight"></div>
       <p class="tip muted"></p>
+    </section>
+
+    <div class="title"><h2>${t('Évolution de l’IMC')}</h2></div>
+    <section class="card evolution">
+      <div class="plot" data-chart="bmi"></div>
+      <p class="tip muted"></p>
+      <ul class="legend">${BMI_CLASSES.map(([, name, c]) => html`<li><i style="background:${c}"></i>${t(name)}</li>`)}</ul>
     </section>
 
     <button class="primary ghost" data-action="edit">${t('Modifier mes informations')}</button>
@@ -104,8 +122,11 @@ export async function loadProfile(root, username, onLogout) {
   const draw = () => {
     const { title, points } = series(weights);
     view.querySelector('.month-nav b').textContent = title;
-    view.querySelector('.plot').innerHTML = String(plot(points, profile.target_weight));
-    view.querySelector('.tip').textContent = t('Touchez un point pour voir la valeur.');
+    // Les deux courbes partagent la période choisie (D/M/Y).
+    const bmiPoints = points.map(p => ({ ...p, value: p.value === null ? null : bmiOf(p.value, profile.height_cm) }));
+    view.querySelector('[data-chart=weight]').innerHTML = String(plot(points, { target: profile.target_weight, unit: ' kg' }));
+    view.querySelector('[data-chart=bmi]').innerHTML = String(plot(bmiPoints, { colorOf: v => bmiClass(v)[2] }));
+    view.querySelectorAll('.tip').forEach(tip => tip.textContent = t('Touchez un point pour voir la valeur.'));
     view.querySelectorAll('[data-action=mode]').forEach(b => b.classList.toggle('on', b.dataset.v === chart.mode));
     const now = new Date();
     const atEnd = chart.mode === 'Y' || (chart.cursor.getFullYear() >= now.getFullYear() && (chart.mode === 'M' || chart.cursor.getMonth() >= now.getMonth()));
@@ -121,7 +142,7 @@ export async function loadProfile(root, username, onLogout) {
     mode: button => { chart.mode = button.dataset.v; chart.cursor = new Date(); chart.cursor.setDate(1); draw(); },
     prev: () => move(-1),
     next: () => move(1),
-    point: target => view.querySelector('.tip').textContent = target.dataset.tip,
+    point: target => target.closest('.evolution').querySelector('.tip').textContent = target.dataset.tip,
     goal: () => openGoal(profile, () => loadProfile(root, username, onLogout)),
     edit: () => showSetup(null, profile, () => loadProfile(root, username, onLogout)),
     logout: guard(async () => { await api('POST', '/logout'); onLogout(); }),
