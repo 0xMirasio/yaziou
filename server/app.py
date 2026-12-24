@@ -26,7 +26,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.4"
+VERSION = "1.4.5"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -71,6 +71,8 @@ garmin_attempts = {}
 ai_limit = RateLimiter(20, 60)
 ai_refused_limit = RateLimiter(30, 300)
 ai_lock = threading.Lock()
+widget_limit = RateLimiter(60, 60)
+widget_refused_limit = RateLimiter(30, 300)
 # Authentifiée par jeton et non par cookie : le contrôle CSRF ne s'applique pas.
 TOKEN_ROUTES = ("/api/ai/meal", "/api/ai/dish")
 
@@ -641,6 +643,61 @@ def update_sport(req, sport_id):
 def delete_sport(req, sport_id):
     req.conn.execute("DELETE FROM sports WHERE id = ?", (own_sport(req, sport_id)["id"],))
     return {"ok": True}
+
+
+# ---------- widget ----------
+
+def widget_token_state(conn, user_id):
+    row = conn.execute("SELECT token FROM widget_tokens WHERE user_id = ?", (user_id,)).fetchone()
+    try:
+        return {"token": garmin.decrypt(row["token"]) if row else None}
+    except garmin.GarminError:
+        return {"token": None}
+
+
+@route("GET", r"/api/widget-token")
+def get_widget_token(req):
+    return widget_token_state(req.conn, req.user["id"])
+
+
+@route("POST", r"/api/widget-token")
+def create_widget_token(req):
+    require_profile(req.conn, req.user["id"])
+    token = "yzw_" + secrets.token_urlsafe(24)
+    req.conn.execute("INSERT OR REPLACE INTO widget_tokens VALUES (?, ?, ?)",
+                     (req.user["id"], token_hash(token), garmin.encrypt(token)))
+    return {"token": token}
+
+
+@route("DELETE", r"/api/widget-token")
+def delete_widget_token(req):
+    req.conn.execute("DELETE FROM widget_tokens WHERE user_id = ?", (req.user["id"],))
+    return {"token": None}
+
+
+@route("GET", r"/api/widget", public=True)
+def widget(req):
+    """Résumé d'un jour pour le widget iPhone ; lecture seule, authentifiée par jeton."""
+    token = req.authorization.removeprefix("Bearer ").strip()
+    row = req.conn.execute("SELECT user_id FROM widget_tokens WHERE token_hash = ?", (token_hash(token),)).fetchone()
+    if not row:
+        widget_refused_limit.check(req.ip)
+        raise ApiError(401, "Connexion requise.")
+    widget_limit.check(row["user_id"])
+    on = day(req.query.get("date"))
+    # L'activité Garmin se met à jour même sans ouvrir l'application.
+    if needs_sync(req.conn, row["user_id"], on, on):
+        try:
+            run_sync(row["user_id"], on)
+        except ApiError:
+            pass
+    req.user, req.query = {"id": row["user_id"]}, {"date": on, "today": on}
+    data = get_day(req)
+    eaten = {key: sum(e[key] for e in data["entries"]) for key in ("kcal", "protein", "carbs", "fat")}
+    goal = data["goal"]
+    return {"date": on, "eaten": round(eaten["kcal"]), "goal": goal["kcal"], "left": goal["kcal"] - round(eaten["kcal"]),
+            "burned": data["burned"] + sum(s["kcal"] for s in data["sports"]),
+            **{key: [round(eaten[key]), goal[key]] for key in ("carbs", "protein", "fat")}}
 
 
 # ---------- IA ----------

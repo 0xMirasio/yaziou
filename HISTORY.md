@@ -87,3 +87,7 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 
 - Accueil : section Sport. Ajout d'une activité (liste de sports, durée, calories estimées et modifiables), ajoutée à l'objectif du jour, moitié au déjeuner et moitié au dîner.
 
+## 1.4.5
+
+- Onglet Widget : génération d'un script Scriptable qui affiche le résumé du jour sur l'écran d'accueil de l'iPhone (jeton en lecture seule).
+

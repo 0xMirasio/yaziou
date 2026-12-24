@@ -86,6 +86,13 @@ const EN = {
   'Heures': 'Hours', 'Minutes': 'Minutes', 'Calories brûlées (estimation modifiable)': 'Calories burned (editable estimate)',
   'Garmin est connecté : n’ajoutez pas une activité déjà enregistrée par votre montre, elle serait comptée deux fois.': 'Garmin is connected: do not add an activity your watch already recorded, it would count twice.',
   'Sport : + {kcal} kcal, répartis entre le déjeuner et le dîner': 'Sport: + {kcal} kcal, split between lunch and dinner',
+  'Widget': 'Widget', 'Générer le script': 'Generate the script', 'Copier le script': 'Copy the script', 'Désactiver le widget': 'Disable the widget',
+  'Installez l’app gratuite Scriptable.': 'Install the free Scriptable app.',
+  'Copiez le script, puis dans Scriptable appuyez sur + et collez-le.': 'Copy the script, then in Scriptable tap + and paste it.',
+  'Sur l’écran d’accueil, ajoutez un widget Scriptable de taille moyenne, puis choisissez ce script.': 'On the home screen, add a medium Scriptable widget, then pick this script.',
+  'Le script contient un jeton en lecture seule : il affiche le résumé du jour, et rien d’autre.': 'The script contains a read-only token: it shows today’s summary, nothing else.',
+  'Affichez le résumé du jour sur l’écran d’accueil de votre iPhone.': 'Show today’s summary on your iPhone home screen.',
+  'Désactiver le widget ? Le script actuel ne fonctionnera plus.': 'Disable the widget? The current script will stop working.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',
