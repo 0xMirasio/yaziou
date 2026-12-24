@@ -36,12 +36,12 @@ export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export async function api(method, path, body) {
+export async function api(method, path, body, extra) {
   let response;
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: method === 'GET' ? { 'X-Lang': lang } : { 'X-Lang': lang, 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' },
+      headers: { 'X-Lang': lang, ...(method !== 'GET' && { 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' }), ...extra },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -49,7 +49,7 @@ export async function api(method, path, body) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && path !== '/login') dispatchEvent(new Event('yaziou:logout'));
+    if (response.status === 401 && path !== '/login' && !extra) dispatchEvent(new Event('yaziou:logout'));
     throw new ApiError(response.status, data.error || t('Erreur') + ' ' + response.status);
   }
   return data;
@@ -150,6 +150,7 @@ export const icons = {
   user: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="9.500" r="3.200"/><path d="M6 19c1.300-2.600 3.500-3.800 6-3.800s4.700 1.200 6 3.800"/></svg>'),
   settings: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>'),
   search: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>'),
+  ai: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 3l2 5.500 5.500 2-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2zM18 15l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z"/></svg>'),
   barcode: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5h4M17 5h4v3M21 16v3h-4M7 19H3v-3M7 9v6M10.5 9v6M14 9v6M17 9v6"/></svg>'),
   custom: new Raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8a2.100 2.100 0 0 0-3-3L5 16Z"/><path d="M14 7l3 3M5 4v4M3 6h4"/></svg>'),
 };

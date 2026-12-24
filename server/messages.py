@@ -30,6 +30,8 @@ EN = {
     "Déficit (kcal)": "Deficit (kcal)", "Calories": "Calories", "Protéines": "Protein", "Glucides": "Carbs",
     "Lipides": "Fat", "Quantité (g)": "Quantity (g)", "Quantité": "Quantity", "Aliment": "Food",
     "Objectif (kcal)": "Goal (kcal)",
+    "Jeton inconnu : copiez à nouveau le prompt depuis l'onglet IA.": "Unknown token: copy the prompt again from the AI tab.",
+    "Petit déjeuner": "Breakfast", "Déjeuner": "Lunch", "Dîner": "Dinner", "En-cas": "Snack",
     "Objectif à préciser.": "Please choose a goal.", "Surplus (kcal)": "Surplus (kcal)",
     "En prise de masse, l'objectif de poids doit être au moins égal au poids actuel.": "When bulking, the goal weight must be at least your current weight.",
     "En perte de poids, l'objectif de poids ne doit pas dépasser le poids actuel.": "When losing weight, the goal weight must not exceed your current weight.",

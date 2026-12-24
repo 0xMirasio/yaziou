@@ -17,7 +17,7 @@ const gramsOf = (food, { unit, quantity }) => unit === 'g' ? quantity : quantity
 const kcalOf = (food, amount) => food.kcal * gramsOf(food, amount) / 100;
 const amountText = (food, { unit, quantity }) => `${fmt(quantity, 2)} ${unit === 'g' ? (food.liquid ? 'ml' : 'g') : unitName(food)}`;
 
-export function openQuantity(food, { initial, onSave, onDelete }) {
+export function openQuantity(food, { initial, onSave, onDelete, onEdit }) {
   const units = [];
   if (!food.portion_only) units.push(['g', food.liquid ? t('Millilitres') : t('Grammes')]);
   if (food.unit_grams) units.push(['unit', unitName(food) + (food.liquid ? ` (${fmt(food.unit_grams)} ml)` : '')]);
@@ -32,6 +32,7 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
     <div class="slot"></div>
     <div class="live"><p><b></b> kcal</p><ul><li>${t('Glucides')} <b data-k="carbs"></b></li><li>${t('Protéines')} <b data-k="protein"></b></li><li>${t('Lipides')} <b data-k="fat"></b></li></ul></div>
     <button class="primary" data-action="save">${initial ? t('Enregistrer') : t('Ajouter')}</button>
+    ${onEdit ? html`<button class="link" data-action="edit-dish">${t('Modifier les éléments')}</button>` : ''}
     ${onDelete ? html`<button class="link danger" data-action="delete">${t('Supprimer')}</button>` : ''}
   </div>`);
 
@@ -58,6 +59,7 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
     finally { button.disabled = false; }
   })();
   onAction(node, {
+    'edit-dish': () => { close(); afterClose(onEdit); },
     unit: button => { start[unit] = control.value; unit = button.dataset.v; build(); },
     save: button => submit(button, () => onSave({ unit, quantity: control.value }), initial ? t('Modifié') : t('Ajouté')),
     delete: button => submit(button, onDelete, t('Supprimé')),
@@ -232,7 +234,7 @@ export function openAdd(meal, date, onChange) {
 }
 
 // ---------- plats composés de plusieurs aliments (ou d'autres plats) ----------
-function openDish(dish, onSaved) {
+export function openDish(dish, onSaved, entryId) {
   let icon = dish?.icon || '🍲';
   const items = dish ? [...dish.items] : [];
   const node = page(t(dish ? 'Modifier le plat' : 'Nouveau plat'));
@@ -279,7 +281,7 @@ function openDish(dish, onSaved) {
       button.disabled = true;
       try {
         const body = { name: node.querySelector('[name=name]').value, icon,
-          items: items.map(i => ({ food_id: i.food.id, unit: i.unit, quantity: i.quantity })) };
+          items: items.map(i => ({ food_id: i.food.id, unit: i.unit, quantity: i.quantity })), entry_id: entryId };
         await api(dish ? 'PUT' : 'POST', dish ? `/dishes/${dish.id}` : '/dishes', body);
         close();
         toast(t('Plat enregistré'));

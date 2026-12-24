@@ -1,9 +1,11 @@
+import hashlib
 import json
 import logging
 import math
 import mimetypes
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -24,7 +26,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -66,6 +68,11 @@ online_limit = RateLimiter(30, 60)
 test_push_limit = RateLimiter(6, 60)
 garmin_limit = RateLimiter(20, 60)
 garmin_attempts = {}
+ai_limit = RateLimiter(20, 60)
+ai_refused_limit = RateLimiter(30, 300)
+ai_lock = threading.Lock()
+# Authentifiée par jeton et non par cookie : le contrôle CSRF ne s'applique pas.
+TOKEN_ROUTES = ("/api/ai/meal",)
 
 
 # ---------- validation ----------
@@ -413,9 +420,9 @@ def delete_food(req, food_id):
 
 # ---------- plats composés ----------
 
-def dish_values(req, dish_id=None):
+def dish_values(req, dish_id=None, body=None):
     """Valide le plat reçu et calcule sa fiche à partir de ses éléments."""
-    body = req.body
+    body = req.body if body is None else body
     name = " ".join(str(body.get("name") or "").split())[:80]
     if not name:
         raise ApiError(400, "Nom de l'aliment requis.")
@@ -452,9 +459,20 @@ def write_items(conn, dish_id, rows):
                      [(dish_id, food_id, position, unit, quantity) for position, (food_id, unit, quantity) in enumerate(rows)])
 
 
+def insert_dish(conn, user_id, fields, rows):
+    dish_id = conn.execute(
+        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_grams, portion_only, "
+        "unit_label, is_dish, liquid) VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'portion', 1, 0)",
+        (user_id, *fields)).lastrowid
+    write_items(conn, dish_id, rows)
+    return dish_id
+
+
 def own_dish(req, dish_id):
-    row = req.conn.execute("SELECT * FROM foods WHERE id = ? AND owner_id = ? AND is_dish = 1 AND deleted = 0",
-                           (int(dish_id), req.user["id"])).fetchone()
+    # Un plat retiré de la liste Custom reste modifiable depuis les repas qui le contiennent.
+    row = req.conn.execute("SELECT * FROM foods WHERE id = ? AND owner_id = ? AND is_dish = 1 AND (deleted = 0 OR id IN "
+                           "(SELECT food_id FROM entries WHERE user_id = ?))",
+                           (int(dish_id), req.user["id"], req.user["id"])).fetchone()
     if not row:
         raise ApiError(404, "Aliment introuvable.")
     return row
@@ -471,12 +489,7 @@ def get_dish(req, dish_id):
 
 @route("POST", r"/api/dishes")
 def create_dish(req):
-    fields, rows = dish_values(req)
-    dish_id = req.conn.execute(
-        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_grams, portion_only, "
-        "unit_label, is_dish, liquid) VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'portion', 1, 0)",
-        (req.user["id"], *fields)).lastrowid
-    write_items(req.conn, dish_id, rows)
+    dish_id = insert_dish(req.conn, req.user["id"], *dish_values(req))
     return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish_id,)).fetchone())
 
 
@@ -488,6 +501,16 @@ def update_dish(req, dish_id):
     req.conn.execute("UPDATE foods SET name=?, search_name=?, icon=?, kcal=?, protein=?, carbs=?, fat=?, unit_grams=?, "
                      "portion_only=? WHERE id=?", (*fields, dish["id"]))
     write_items(req.conn, dish["id"], rows)
+    if req.body.get("entry_id") is not None:  # modification depuis un repas : cette saisie suit le plat
+        entry = own_entry(req, int(number(req.body, "entry_id", 1, 2 ** 53, "Saisie introuvable.")))
+        if entry["food_id"] != dish["id"]:
+            raise ApiError(404, "Saisie introuvable.")
+        food = req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish["id"],)).fetchone()
+        unit, quantity = entry["unit"], entry["quantity"]
+        if unit == "g" and food["portion_only"]:
+            unit, quantity = "unit", 1
+        req.conn.execute("UPDATE entries SET unit=?, quantity=?, kcal=?, protein=?, carbs=?, fat=? WHERE id=?",
+                         (unit, quantity, *entry_values(food, unit, quantity), entry["id"]))
     return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish["id"],)).fetchone())
 
 
@@ -573,6 +596,118 @@ def stats(req):
     logged = req.conn.execute("SELECT COUNT(DISTINCT date) FROM entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     return {"profile": profile_payload(req.conn, user_id, today), "weights": weights, "logged_days": logged,
             "streak": streak(req.conn, user_id, today)}
+
+
+# ---------- IA ----------
+
+def token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def valid_zone(name):
+    try:
+        ZoneInfo(name)
+        return name
+    except (ValueError, OSError, KeyError):
+        return None
+
+
+def ai_state(conn, user_id):
+    row = conn.execute("SELECT token FROM ai_tokens WHERE user_id = ?", (user_id,)).fetchone()
+    try:
+        return {"token": garmin.decrypt(row["token"]) if row else None}
+    except garmin.GarminError:  # secret de chiffrement perdu : un nouveau jeton est à créer
+        return {"token": None}
+
+
+@route("GET", r"/api/ai")
+def get_ai(req):
+    zone = valid_zone(req.query.get("timezone", ""))
+    if zone:
+        req.conn.execute("UPDATE ai_tokens SET timezone = ? WHERE user_id = ?", (zone, req.user["id"]))
+    return ai_state(req.conn, req.user["id"])
+
+
+@route("POST", r"/api/ai")
+def create_ai_token(req):
+    require_profile(req.conn, req.user["id"])
+    token = "yz_" + secrets.token_urlsafe(24)
+    req.conn.execute("INSERT OR REPLACE INTO ai_tokens (user_id, token_hash, token, timezone) VALUES (?, ?, ?, ?)",
+                     (req.user["id"], token_hash(token), garmin.encrypt(token),
+                      valid_zone(str(req.body.get("timezone"))) or "Europe/Paris"))
+    return {"token": token}
+
+
+@route("DELETE", r"/api/ai")
+def delete_ai_token(req):
+    req.conn.execute("DELETE FROM ai_tokens WHERE user_id = ?", (req.user["id"],))
+    return {"token": None}
+
+
+def meal_at(hour):
+    return "breakfast" if 4 <= hour < 11 else "lunch" if 11 <= hour < 16 else "dinner"
+
+
+@route("POST", r"/api/ai/meal", public=True)
+def ai_meal(req):
+    """Ajoute au journal d'aujourd'hui le plat décrit par une IA. Le plat reste modifiable dans l'application."""
+    token = req.authorization.removeprefix("Bearer ").strip()
+    account = req.conn.execute("SELECT a.*, u.lang FROM ai_tokens a JOIN users u ON u.id = a.user_id WHERE a.token_hash = ?",
+                               (token_hash(token),)).fetchone()
+    if not account:
+        ai_refused_limit.check(req.ip)
+        raise ApiError(401, "Jeton inconnu : copiez à nouveau le prompt depuis l'onglet IA.")
+    user_id = account["user_id"]
+    req.user = {"id": user_id}
+    ai_limit.check(user_id)
+    require_profile(req.conn, user_id)
+
+    body = req.body
+    items = body.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 30 or not all(isinstance(i, dict) for i in items):
+        raise ApiError(400, "Ajoutez au moins un élément au plat.")
+    local = datetime.now(ZoneInfo(account["timezone"]))
+    meal = body.get("meal") or meal_at(local.hour)
+    if meal not in MEALS:
+        raise ApiError(400, "Repas inconnu.")
+
+    with ai_lock:  # une IA qui renvoie la même requête ne doit pas doubler le repas
+        digest = token_hash(json.dumps([body, meal], sort_keys=True))
+        previous = req.conn.execute("SELECT last_request, last_reply, last_at FROM ai_tokens WHERE user_id = ?",
+                                    (user_id,)).fetchone()
+        if previous["last_request"] == digest and time.time() - previous["last_at"] < 120:
+            return json.loads(previous["last_reply"])
+        ingredients = []
+        for item in items:
+            name = " ".join(str(item.get("name") or "").split())[:80]
+            if not name:
+                raise ApiError(400, "Nom de l'aliment requis.")
+            grams = number(item, "grams", 1, 3000, "Quantité (g)")
+            kcal = number(item, "kcal_100g", 0, 900, "Calories")
+            macro = [number(item, key, 0, 100, label) if item.get(key) is not None else 0 for key, label in
+                     (("protein_100g", "Protéines"), ("carbs_100g", "Glucides"), ("fat_100g", "Lipides"))]
+            food_id = req.conn.execute(
+                "INSERT INTO foods (source, owner_id, name, search_name, kcal, protein, carbs, fat) "
+                "VALUES ('custom', ?, ?, ?, ?, ?, ?, ?)", (user_id, name, foods.normalize(name), kcal, *macro)).lastrowid
+            ingredients.append({"food_id": food_id, "unit": "g", "quantity": grams})
+        name = body.get("name") or ", ".join(str(i.get("name")) for i in items)
+        fields, rows = dish_values(req, body={"name": name, "icon": body.get("icon"), "items": ingredients})
+        dish_id = insert_dish(req.conn, user_id, fields, rows)
+        # Les ingrédients ne servent qu'à ce plat : ils n'encombrent pas la recherche ni la liste Custom.
+        req.conn.executemany("UPDATE foods SET deleted = 1 WHERE id = ?", [(i["food_id"],) for i in ingredients])
+        dish = req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish_id,)).fetchone()
+        values = entry_values(dish, "unit", 1)
+        on = local.date().isoformat()
+        snapshot_goal(req.conn, user_id, on)
+        req.conn.execute("INSERT INTO entries (user_id, food_id, date, meal, unit, quantity, kcal, protein, carbs, fat) "
+                         "VALUES (?, ?, ?, ?, 'unit', 1, ?, ?, ?, ?)", (user_id, dish_id, on, meal, *values))
+        label = {"breakfast": "Petit déjeuner", "lunch": "Déjeuner", "dinner": "Dîner", "snack": "En-cas"}[meal]
+        reply = {"ok": True, "meal": meal, "date": on, "kcal": round(values[0]),
+                 "message": f"{messages.translate(label, (), req.lang or account['lang'])} : {dish['name']}, {round(values[0])} kcal"}
+        req.conn.execute("UPDATE ai_tokens SET last_request = ?, last_reply = ?, last_at = ? WHERE user_id = ?",
+                         (digest, json.dumps(reply), time.time(), user_id))
+        req.conn.commit()  # visible par une seconde requête avant de rendre le verrou
+    return reply
 
 
 # ---------- Garmin ----------
@@ -786,13 +921,15 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self, method, url):
         req = Request()
         req.ip = self.client_ip()
+        req.authorization = self.headers.get("Authorization", "")
+        req.lang = self.headers.get("X-Lang")
         req.query = {key: values[0] for key, values in parse_qs(url.query).items()}
         try:
             cookie = SimpleCookie(self.headers.get("Cookie", ""))
             req.token = cookie[COOKIE].value if COOKIE in cookie else None
         except CookieError:
             req.token = None
-        if method != "GET":
+        if method != "GET" and url.path not in TOKEN_ROUTES:
             # En-tête impossible à poser depuis un autre site sans préflight : protection CSRF.
             if self.headers.get("X-Requested-With") != "yaziou":
                 raise ApiError(403, "Requête refusée.")
@@ -829,7 +966,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "Introuvable."})
         data = target.read_bytes()
         kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        if target.name == "index.html":
+        if target.suffix == ".html":
             data = data.replace(b"__VERSION__", VERSION.encode())
         # La librairie de lecture (près de 1 Mo) change rarement : le navigateur la garde une semaine.
         cache = {"Cache-Control": "max-age=604800"} if target.parent.name == "vendor" else None

@@ -72,3 +72,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 ## 1.4.1
 
 - Repas : bouton − rouge pour supprimer un aliment directement depuis la liste.
+
+## 1.4.2
+
+- Onglet IA : jeton par compte et prompt à copier ; une IA analyse la photo d'un plat et l'ajoute au repas selon l'heure (ou via un lien à valider).
+- Repas : les éléments d'un plat composé se modifient directement.
+

@@ -1,6 +1,6 @@
 import { MEALS, VERSION, api, dayTitle, dial, el, fmt, formatDate, guard, html, icons, iso, onAction, openLayer, parseDate, toast, today, foodName } from './core.js';
 import { t } from './i18n.js';
-import { openAdd, openQuantity } from './add.js';
+import { openAdd, openQuantity, openDish } from './add.js';
 
 export const state = { date: today(), followToday: true, day: null };
 let container;
@@ -172,6 +172,7 @@ function openMeal(meal) {
         initial: entry,
         onSave: async values => { await api('PUT', `/entries/${entry.id}`, values); await reload(); },
         onDelete: async () => { await api('DELETE', `/entries/${entry.id}`); await reload(); },
+        onEdit: food.is_dish ? guard(async () => openDish(await api('GET', `/dishes/${food.id}`), guard(reload), entry.id)) : null,
       });
     }),
   });
