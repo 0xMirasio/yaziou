@@ -53,7 +53,7 @@ Pour /api/ai/meal seulement, ajoute "meal":"breakfast" (petit déjeuner), "lunch
 5. En cas de succès, donne un court résumé : aliments, grammes, total en kcal, et rappelle que ce sont des estimations.`;
 }
 
-export async function copy(text, field) {
+async function copy(text, field) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
