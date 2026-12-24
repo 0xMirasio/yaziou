@@ -36,12 +36,12 @@ export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export async function api(method, path, body, extra) {
+export async function api(method, path, body) {
   let response;
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: { 'X-Lang': lang, ...(method !== 'GET' && { 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' }), ...extra },
+      headers: method === 'GET' ? { 'X-Lang': lang } : { 'X-Lang': lang, 'Content-Type': 'application/json', 'X-Requested-With': 'yaziou' },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -49,7 +49,7 @@ export async function api(method, path, body, extra) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && path !== '/login' && !extra) dispatchEvent(new Event('yaziou:logout'));
+    if (response.status === 401 && path !== '/login') dispatchEvent(new Event('yaziou:logout'));
     throw new ApiError(response.status, data.error || t('Erreur') + ' ' + response.status);
   }
   return data;

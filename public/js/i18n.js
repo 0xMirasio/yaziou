@@ -81,9 +81,6 @@ const EN = {
   'L’ancien jeton ne fonctionnera plus. Continuer ?': 'The old token will stop working. Continue?',
   'Supprimer le jeton ? L’IA ne pourra plus ajouter de plats.': 'Delete the token? The AI will no longer be able to add dishes.',
   'Copie impossible : sélectionnez le texte à la main.': 'Copy failed: select the text manually.',
-  'Repas choisi selon l’heure': 'Meal chosen from the time of day', 'Ajouter à Yaziou': 'Add to Yaziou',
-  'Lien incomplet : demandez à l’IA de le régénérer.': 'Incomplete link: ask the AI to generate it again.',
-  'Ouvrez Yaziou pour le voir ou le modifier.': 'Open Yaziou to see or edit it.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

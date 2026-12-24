@@ -26,7 +26,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -72,7 +72,7 @@ ai_limit = RateLimiter(20, 60)
 ai_refused_limit = RateLimiter(30, 300)
 ai_lock = threading.Lock()
 # Authentifiée par jeton et non par cookie : le contrôle CSRF ne s'applique pas.
-TOKEN_ROUTES = ("/api/ai/meal",)
+TOKEN_ROUTES = ("/api/ai/meal", "/api/ai/dish")
 
 
 # ---------- validation ----------
@@ -651,6 +651,16 @@ def meal_at(hour):
 @route("POST", r"/api/ai/meal", public=True)
 def ai_meal(req):
     """Ajoute au journal d'aujourd'hui le plat décrit par une IA. Le plat reste modifiable dans l'application."""
+    return ai_save(req, log=True)
+
+
+@route("POST", r"/api/ai/dish", public=True)
+def ai_dish(req):
+    """Enregistre un plat dans la liste Custom, sans l'ajouter au journal."""
+    return ai_save(req, log=False)
+
+
+def ai_save(req, log):
     token = req.authorization.removeprefix("Bearer ").strip()
     account = req.conn.execute("SELECT a.*, u.lang FROM ai_tokens a JOIN users u ON u.id = a.user_id WHERE a.token_hash = ?",
                                (token_hash(token),)).fetchone()
@@ -667,12 +677,12 @@ def ai_meal(req):
     if not isinstance(items, list) or not 1 <= len(items) <= 30 or not all(isinstance(i, dict) for i in items):
         raise ApiError(400, "Ajoutez au moins un élément au plat.")
     local = datetime.now(ZoneInfo(account["timezone"]))
-    meal = body.get("meal") or meal_at(local.hour)
-    if meal not in MEALS:
+    meal = (body.get("meal") or meal_at(local.hour)) if log else None
+    if log and meal not in MEALS:
         raise ApiError(400, "Repas inconnu.")
 
     with ai_lock:  # une IA qui renvoie la même requête ne doit pas doubler le repas
-        digest = token_hash(json.dumps([body, meal], sort_keys=True))
+        digest = token_hash(json.dumps([body, meal, log], sort_keys=True))
         previous = req.conn.execute("SELECT last_request, last_reply, last_at FROM ai_tokens WHERE user_id = ?",
                                     (user_id,)).fetchone()
         if previous["last_request"] == digest and time.time() - previous["last_at"] < 120:
@@ -692,18 +702,31 @@ def ai_meal(req):
             ingredients.append({"food_id": food_id, "unit": "g", "quantity": grams})
         name = body.get("name") or ", ".join(str(i.get("name")) for i in items)
         fields, rows = dish_values(req, body={"name": name, "icon": body.get("icon"), "items": ingredients})
-        dish_id = insert_dish(req.conn, user_id, fields, rows)
-        # Les ingrédients ne servent qu'à ce plat : ils n'encombrent pas la recherche ni la liste Custom.
-        req.conn.executemany("UPDATE foods SET deleted = 1 WHERE id = ?", [(i["food_id"],) for i in ingredients])
+        _, search_name, _, kcal, protein, carbs, fat, weight, _ = fields
+        same = req.conn.execute("SELECT id FROM foods WHERE owner_id = ? AND is_dish = 1 AND deleted = 0 AND search_name = ? "
+                                "AND kcal = ? AND protein = ? AND carbs = ? AND fat = ? AND unit_grams = ?",
+                                (user_id, search_name, kcal, protein, carbs, fat, weight)).fetchone()
+        if same:  # recette déjà enregistrée à l'identique : pas de doublon dans Custom
+            dish_id = same["id"]
+            req.conn.executemany("DELETE FROM foods WHERE id = ?", [(i["food_id"],) for i in ingredients])
+        else:
+            dish_id = insert_dish(req.conn, user_id, fields, rows)
+            # Les ingrédients ne servent qu'à ce plat : ils n'encombrent pas la recherche ni la liste Custom.
+            req.conn.executemany("UPDATE foods SET deleted = 1 WHERE id = ?", [(i["food_id"],) for i in ingredients])
         dish = req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish_id,)).fetchone()
         values = entry_values(dish, "unit", 1)
-        on = local.date().isoformat()
-        snapshot_goal(req.conn, user_id, on)
-        req.conn.execute("INSERT INTO entries (user_id, food_id, date, meal, unit, quantity, kcal, protein, carbs, fat) "
-                         "VALUES (?, ?, ?, ?, 'unit', 1, ?, ?, ?, ?)", (user_id, dish_id, on, meal, *values))
-        label = {"breakfast": "Petit déjeuner", "lunch": "Déjeuner", "dinner": "Dîner", "snack": "En-cas"}[meal]
-        reply = {"ok": True, "meal": meal, "date": on, "kcal": round(values[0]),
-                 "message": f"{messages.translate(label, (), req.lang or account['lang'])} : {dish['name']}, {round(values[0])} kcal"}
+        lang = req.lang or account["lang"]
+        reply = {"ok": True, "dish_id": dish_id, "kcal": round(values[0])}
+        summary = f"{dish['name']}, {round(values[0])} kcal"
+        if log:
+            on = local.date().isoformat()
+            snapshot_goal(req.conn, user_id, on)
+            req.conn.execute("INSERT INTO entries (user_id, food_id, date, meal, unit, quantity, kcal, protein, carbs, fat) "
+                             "VALUES (?, ?, ?, ?, 'unit', 1, ?, ?, ?, ?)", (user_id, dish_id, on, meal, *values))
+            label = {"breakfast": "Petit déjeuner", "lunch": "Déjeuner", "dinner": "Dîner", "snack": "En-cas"}[meal]
+            reply.update(meal=meal, date=on, message=f"{messages.translate(label, (), lang)} : {summary}")
+        else:
+            reply["message"] = f"{messages.translate('Enregistré dans Custom', (), lang)} : {summary}"
         req.conn.execute("UPDATE ai_tokens SET last_request = ?, last_reply = ?, last_at = ? WHERE user_id = ?",
                          (digest, json.dumps(reply), time.time(), user_id))
         req.conn.commit()  # visible par une seconde requête avant de rendre le verrou
@@ -966,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "Introuvable."})
         data = target.read_bytes()
         kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        if target.suffix == ".html":
+        if target.name == "index.html":
             data = data.replace(b"__VERSION__", VERSION.encode())
         # La librairie de lecture (près de 1 Mo) change rarement : le navigateur la garde une semaine.
         cache = {"Cache-Control": "max-age=604800"} if target.parent.name == "vendor" else None

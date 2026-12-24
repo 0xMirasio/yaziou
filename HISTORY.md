@@ -78,3 +78,8 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Onglet IA : jeton par compte et prompt à copier ; une IA analyse la photo d'un plat et l'ajoute au repas selon l'heure (ou via un lien à valider).
 - Repas : les éléments d'un plat composé se modifient directement.
 
+## 1.4.3
+
+- IA : envoi uniquement par requête HTTP POST (suppression du lien d'ajout manuel).
+- IA : une IA peut enregistrer un plat custom sans l'ajouter au journal (/api/ai/dish).
+

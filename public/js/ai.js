@@ -7,32 +7,50 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 // Volontairement sans aucune information sur la personne : seuls l'adresse et le jeton.
 function prompt(token) {
   const url = location.origin;
-  return lang === 'en' ? `You add my meals to my food log. When I send you a photo of a dish:
-1. Identify each food, estimate the eaten quantity in grams, and estimate per 100 g: kcal, protein, carbs, fat.
+  return lang === 'en' ? `You manage my food log through an HTTP API.
+
+When I send you a photo (or description) of a dish:
+1. Identify each food, estimate the quantity in grams, and estimate per 100 g: kcal, protein, carbs, fat.
 2. Do not ask for confirmation; if I give details (weight, recipe, meal), use them.
-3. Send the dish:
+3. Send it with an HTTP POST request.
+
+Eaten dish, added to today's log (and to my custom dishes):
 POST ${url}/api/ai/meal
+Custom dish or recipe to save only, not eaten now (when I ask to create or save it):
+POST ${url}/api/ai/dish
+
+Headers for both:
 Authorization: Bearer ${token}
 Content-Type: application/json
+
+Body for both:
 {"name":"Chicken and rice","icon":"🍗","items":[{"name":"Chicken breast","grams":150,"kcal_100g":165,"protein_100g":31,"carbs_100g":0,"fat_100g":3.6}]}
-Add "meal":"breakfast", "lunch" or "dinner" only if I name the meal; otherwise the app picks it from the time of day.
-4. If you cannot make HTTP POST requests, never pretend you did. Give me this clickable Markdown link instead, one "i=" per food (name~grams~kcal~protein~carbs~fat, per 100 g), spaces written as +, no & ~ ( ) in names:
-[Add to Yaziou](${url}/add.html#t=${token}&n=Chicken+and+rice&i=Chicken+breast~150~165~31~0~3.6&i=White+rice~200~130~2.7~28~0.3)
-Add &r=breakfast, lunch or dinner only if I name the meal.
-5. Finish with a short summary: foods, grams, total kcal, and remind me these are estimates.`
-  : `Tu ajoutes mes repas à mon journal alimentaire. Quand je t'envoie la photo d'un plat :
-1. Identifie chaque aliment, estime la quantité mangée en grammes, et estime pour 100 g : kcal, protéines, glucides, lipides.
+For /api/ai/meal only, add "meal":"breakfast", "lunch" or "dinner" only if I name the meal; otherwise the app picks it from the time of day.
+
+4. The HTTP POST is the only way. If you cannot send it, or if the reply does not contain "ok":true, say that it failed and why. Never claim it was added, and do not offer a link or any other method.
+5. On success, give a short summary: foods, grams, total kcal, and remind me these are estimates.`
+  : `Tu gères mon journal alimentaire au moyen d'une API HTTP.
+
+Quand je t'envoie la photo (ou la description) d'un plat :
+1. Identifie chaque aliment, estime la quantité en grammes, et estime pour 100 g : kcal, protéines, glucides, lipides.
 2. Ne demande pas de confirmation ; si je donne des précisions (poids, recette, repas), utilise-les.
-3. Envoie le plat :
+3. Envoie-le par une requête HTTP POST.
+
+Plat mangé, ajouté au journal du jour (et à mes plats custom) :
 POST ${url}/api/ai/meal
+Plat custom ou recette à enregistrer seulement, pas mangé maintenant (quand je demande de le créer ou de l'enregistrer) :
+POST ${url}/api/ai/dish
+
+En-têtes pour les deux :
 Authorization: Bearer ${token}
 Content-Type: application/json
+
+Corps pour les deux :
 {"name":"Poulet riz","icon":"🍗","items":[{"name":"Blanc de poulet","grams":150,"kcal_100g":165,"protein_100g":31,"carbs_100g":0,"fat_100g":3.6}]}
-Ajoute "meal":"breakfast" (petit déjeuner), "lunch" ou "dinner" seulement si je précise le repas ; sinon l'application le choisit selon l'heure.
-4. Si tu ne peux pas envoyer de requête HTTP POST, ne prétends jamais l'avoir fait. Donne-moi à la place ce lien Markdown cliquable, avec un « i= » par aliment (nom~grammes~kcal~protéines~glucides~lipides, pour 100 g), les espaces écrits +, sans & ~ ( ) dans les noms :
-[Ajouter à Yaziou](${url}/add.html#t=${token}&n=Poulet+riz&i=Blanc+de+poulet~150~165~31~0~3.6&i=Riz+blanc~200~130~2.7~28~0.3)
-Ajoute &r=breakfast, lunch ou dinner seulement si je précise le repas.
-5. Termine par un court résumé : aliments, grammes, total en kcal, et rappelle que ce sont des estimations.`;
+Pour /api/ai/meal seulement, ajoute "meal":"breakfast" (petit déjeuner), "lunch" ou "dinner" seulement si je précise le repas ; sinon l'application le choisit selon l'heure.
+
+4. La requête HTTP POST est le seul moyen. Si tu ne peux pas l'envoyer, ou si la réponse ne contient pas "ok":true, dis que c'est un échec et pourquoi. Ne prétends jamais que c'est ajouté, et ne propose ni lien ni autre méthode.
+5. En cas de succès, donne un court résumé : aliments, grammes, total en kcal, et rappelle que ce sont des estimations.`;
 }
 
 async function copy(text, field) {
