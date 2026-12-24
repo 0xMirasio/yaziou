@@ -80,38 +80,32 @@ def expires_at(token):
         return 0
 
 
-def _walk(node, path=()):
+def active_calories(payload, day):
+    """Lit data[].calories.burnedActive. Renvoie 0 si Garmin n'a encore rien pour ce jour,
+    None si la réponse n'a pas la forme attendue."""
+    entries = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        return None
+    entry = next((e for e in entries if e.get("calendarDate") == day), None)
+    calories = (entry or {}).get("calories") or {}
+    if not isinstance(calories, dict):
+        return None
+    if not calories:
+        return 0
+    value = calories.get("burnedActive")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return round(min(max(value, 0), 10000))
+
+
+def _field_names(node, prefix=""):
     if isinstance(node, dict):
-        yield path, node
         for key, value in node.items():
-            yield from _walk(value, path + (str(key),))
+            yield prefix + key
+            yield from _field_names(value, f"{prefix}{key}.")
     elif isinstance(node, list):
         for value in node:
-            yield from _walk(value, path)
-
-
-def active_calories(data, day):
-    """Calories actives du jour. Garmin ne documente pas les noms de champs : on cherche, sans deviner
-    à partir d'un total. Renvoie None si aucun champ « actif » n'est présent."""
-    scopes = [node for _, node in _walk(data) if node.get("calendarDate") == day]
-    if not scopes:
-        if any("calendarDate" in node for _, node in _walk(data)):
-            return 0  # Garmin n'a rien pour ce jour
-        scopes = [data]
-    found = []
-    for scope in scopes:
-        for path, node in _walk(scope):
-            for key, value in node.items():
-                name = ".".join(path + (str(key),)).lower()
-                if (isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-                        and re.search(r"active[^.]*(kilo)?calories|calories[^.]*\.active[^.]*$", name)
-                        and not re.search(r"goal|bmr|total|consumed|remaining|time|second|duration", name)):
-                    found.append((len(path), value))
-    if found:
-        return round(min(max(min(found, key=lambda item: item[0])[1], 0), 10000))
-    if data in ([], {}):
-        return 0
-    return None
+            yield from _field_names(value, prefix)
 
 
 def fetch(token, day):
@@ -123,8 +117,7 @@ def fetch(token, day):
     kcal = active_calories(data, day)
     if kcal is None:
         # Noms des champs seulement, jamais les valeurs : ce sont des données de santé.
-        names = sorted({".".join(path + (str(key),)) for path, node in _walk(data) for key in node})
-        logging.warning("Garmin : calories actives introuvables, champs reçus : %s", ", ".join(names)[:3000])
+        logging.warning("Garmin : réponse inattendue, champs reçus : %s", ", ".join(sorted(set(_field_names(data))))[:3000])
         raise GarminError("format")
     return kcal
 

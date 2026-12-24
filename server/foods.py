@@ -48,7 +48,7 @@ def seed(conn):
                      "search_name=excluded.search_name, icon=excluded.icon, kcal=excluded.kcal, protein=excluded.protein, "
                      "carbs=excluded.carbs, fat=excluded.fat, unit_label=excluded.unit_label, "
                      "unit_grams=excluded.unit_grams, liquid=excluded.liquid", generic)
-    conn.executemany(insert.format("off") + "NOTHING", products)
+    conn.executemany(insert.format("off") + "UPDATE SET liquid=excluded.liquid WHERE foods.liquid IS NULL", products)
 
 
 def public(row):
@@ -199,7 +199,9 @@ def backfill_liquids():
                 conn.execute("UPDATE foods SET liquid = ? WHERE code = ?", (is_liquid(data.get("product") or {}), code))
         except (OSError, ValueError) as error:
             logging.warning("boisson ? %s : %s", code, error)
-        time.sleep(1)  # limite de débit du service public
+            if getattr(error, "code", None) == 429:
+                return  # limite atteinte : la suite au prochain démarrage
+        time.sleep(4)  # limite de débit du service public
 
 
 def store(conn, products):

@@ -50,3 +50,8 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Les calories actives Garmin s'ajoutent à l'objectif du jour et s'affichent dans « Brûlées » ; la base de
   calcul passe alors en sédentaire pour ne pas compter l'activité deux fois.
 
+## 1.2.1
+
+- Garmin : lecture des calories actives corrigée (erreur « calories actives introuvables »).
+- Vérification des boissons en arrière-plan plus lente, pour respecter la limite d'Open Food Facts.
+
