@@ -63,3 +63,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 
 - Scanner : correction de l'écran noir sur iPhone, et message de diagnostic si la caméra n'envoie pas d'image.
 
+## 1.4.0
+
+- Ajout d'aliments : vues Recherche, Code-barres et Custom ; calories et bouton + en vert, ajout direct.
+- Plats composés de plusieurs aliments ou d'autres plats.
+- Prise de masse : surplus calorique, protéines selon le poids, objectif de poids à la hausse.
+

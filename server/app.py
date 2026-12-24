@@ -24,7 +24,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -253,15 +253,22 @@ def save_profile(req):
     height = number(body, "height_cm", 100, 250, "Taille (cm)")
     weight = round(number(body, "weight", 30, 300, "Poids (kg)"), 1)
     target = round(number(body, "target_weight", 30, 300, "Objectif (kg)"), 1)
-    deficit = int(number(body, "deficit", 0, 1000, "Déficit (kcal)"))
+    mode = body.get("mode", "loss")
+    if mode not in ("loss", "gain"):
+        raise ApiError(400, "Objectif à préciser.")
+    deficit = int(number(body, "deficit", 0, 1000, "Surplus (kcal)" if mode == "gain" else "Déficit (kcal)"))
+    if mode == "gain" and target < weight:
+        raise ApiError(400, "En prise de masse, l'objectif de poids doit être au moins égal au poids actuel.")
+    if mode == "loss" and target > weight:
+        raise ApiError(400, "En perte de poids, l'objectif de poids ne doit pas dépasser le poids actuel.")
     target_date = day(body.get("target_date"), past_only=False)
     if target_date <= today:
         raise ApiError(400, "La date cible doit être dans le futur.")
     existing = get_profile(req.conn, user_id)
     start = existing["start_weight"] if existing else weight
     req.conn.execute("INSERT OR REPLACE INTO profiles (user_id, sex, birth_year, height_cm, start_weight, "
-                     "target_weight, deficit, target_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                     (user_id, body["sex"], date.today().year - age, height, start, target, deficit, target_date))
+                     "target_weight, deficit, target_date, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (user_id, body["sex"], date.today().year - age, height, start, target, deficit, target_date, mode))
     if not existing or weight != weight_on(req.conn, user_id, today, existing):
         req.conn.execute("INSERT OR REPLACE INTO weights VALUES (?, ?, ?)", (user_id, today, weight))
     # Le nouvel objectif vaut à partir d'aujourd'hui, les jours passés gardent le leur.
@@ -315,7 +322,7 @@ def get_day(req):
         "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
     exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
     return {"date": on, "entries": entries,
-            "goal": {"kcal": kcal, "base": base, **nutrition.macros(kcal), "meals": nutrition.meal_goals(kcal)},
+            "goal": {"kcal": kcal, "base": base, **nutrition.macros(kcal, profile["mode"], weight_on(req.conn, user_id, on, profile)), "meals": nutrition.meal_goals(kcal)},
             "burned": burned, "sync": needs_sync(req.conn, user_id, on, today),
             "weight": {"kg": weight_on(req.conn, user_id, on, profile), "measured": exact is not None,
                        "target": profile["target_weight"]},
@@ -402,6 +409,86 @@ def delete_food(req, food_id):
     if not cursor.rowcount:
         raise ApiError(404, "Aliment introuvable.")
     return {"ok": True}
+
+
+# ---------- plats composés ----------
+
+def dish_values(req, dish_id=None):
+    """Valide le plat reçu et calcule sa fiche à partir de ses éléments."""
+    body = req.body
+    name = " ".join(str(body.get("name") or "").split())[:80]
+    if not name:
+        raise ApiError(400, "Nom de l'aliment requis.")
+    items = body.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 50 or not all(isinstance(i, dict) for i in items):
+        raise ApiError(400, "Ajoutez au moins un élément au plat.")
+    totals, grams, rows = [0, 0, 0, 0], 0, []
+    for item in items:
+        food_id = int(number(item, "food_id", 1, 2 ** 53, "Aliment"))
+        # Un aliment supprimé depuis reste utilisable dans un plat qui le contient déjà.
+        food = req.conn.execute(
+            "SELECT * FROM foods WHERE id = ? AND (owner_id IS NULL OR owner_id = ?) AND (deleted = 0 OR id IN "
+            "(SELECT food_id FROM dish_items WHERE dish_id = ?))", (food_id, req.user["id"], dish_id)).fetchone()
+        if not food or food_id == dish_id:
+            raise ApiError(404, "Aliment introuvable.")
+        unit, quantity = item.get("unit"), item.get("quantity")
+        totals = [t + v for t, v in zip(totals, entry_values(food, unit, quantity))]
+        if food["portion_only"]:
+            grams = None
+        elif grams is not None:
+            grams += quantity if unit == "g" else quantity * food["unit_grams"]
+        rows.append((food_id, unit, quantity))
+    # Poids connu : valeurs pour 100 g et une « portion » = le plat entier. Sinon, à la portion seulement.
+    portion_only = grams is None
+    weight = 100 if portion_only else round(grams, 1)
+    per100 = [round(v * 100 / weight, 3) for v in totals]
+    fields = (name, foods.normalize(name), str(body.get("icon") or "🍲")[:8], *per100, weight, int(portion_only))
+    return fields, rows
+
+
+def write_items(conn, dish_id, rows):
+    conn.execute("DELETE FROM dish_items WHERE dish_id = ?", (dish_id,))
+    conn.executemany("INSERT INTO dish_items VALUES (?, ?, ?, ?, ?)",
+                     [(dish_id, food_id, position, unit, quantity) for position, (food_id, unit, quantity) in enumerate(rows)])
+
+
+def own_dish(req, dish_id):
+    row = req.conn.execute("SELECT * FROM foods WHERE id = ? AND owner_id = ? AND is_dish = 1 AND deleted = 0",
+                           (int(dish_id), req.user["id"])).fetchone()
+    if not row:
+        raise ApiError(404, "Aliment introuvable.")
+    return row
+
+
+@route("GET", r"/api/dishes/(\d+)")
+def get_dish(req, dish_id):
+    dish = own_dish(req, dish_id)
+    items = [{"unit": r["unit"], "quantity": r["quantity"], "food": foods.public(r)} for r in req.conn.execute(
+        "SELECT f.*, i.unit, i.quantity FROM dish_items i JOIN foods f ON f.id = i.food_id "
+        "WHERE i.dish_id = ? ORDER BY i.position", (dish["id"],))]
+    return {**foods.public(dish), "items": items}
+
+
+@route("POST", r"/api/dishes")
+def create_dish(req):
+    fields, rows = dish_values(req)
+    dish_id = req.conn.execute(
+        "INSERT INTO foods (source, owner_id, name, search_name, icon, kcal, protein, carbs, fat, unit_grams, portion_only, "
+        "unit_label, is_dish, liquid) VALUES ('custom', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'portion', 1, 0)",
+        (req.user["id"], *fields)).lastrowid
+    write_items(req.conn, dish_id, rows)
+    return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish_id,)).fetchone())
+
+
+@route("PUT", r"/api/dishes/(\d+)")
+def update_dish(req, dish_id):
+    dish = own_dish(req, dish_id)
+    fields, rows = dish_values(req, dish["id"])
+    # Les saisies passées gardent leurs valeurs : elles sont figées dans entries.
+    req.conn.execute("UPDATE foods SET name=?, search_name=?, icon=?, kcal=?, protein=?, carbs=?, fat=?, unit_grams=?, "
+                     "portion_only=? WHERE id=?", (*fields, dish["id"]))
+    write_items(req.conn, dish["id"], rows)
+    return foods.public(req.conn.execute("SELECT * FROM foods WHERE id = ?", (dish["id"],)).fetchone())
 
 
 @route("POST", r"/api/entries")

@@ -2,18 +2,29 @@ import { MEALS, api, dial, el, fmt, guard, html, icons, onAction, openLayer, toa
 import { t } from './i18n.js';
 import { openScanner } from './scanner.js';
 
-const EMOJIS = ['🍽️', '🥗', '🍝', '🍲', '🥪', '🍕', '🍔', '🥩', '🍗', '🐟', '🥚', '🧀', '🍞', '🥣', '🍎', '🥦', '🍰', '🍫', '🍪', '🥤', '☕', '🥛'];
+const EMOJIS = ['🍽️', '🍲', '🥗', '🍝', '🥪', '🍕', '🍔', '🥩', '🍗', '🐟', '🥚', '🧀', '🍞', '🥣', '🍎', '🥦', '🍰', '🍫', '🍪', '🥤', '☕', '🥛'];
 const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? t('portion') : f.liquid ? '100 ml' : '100 g'}`;
+const unitName = f => t(f.unit_label || 'unité');
+
+// Quantité proposée : la dernière saisie, sinon une unité (portion, pièce), sinon 100 g ou 250 ml.
+function defaults(food, initial) {
+  const last = initial || food.last;
+  if (last && (last.unit === 'g' ? !food.portion_only : food.unit_grams)) return { unit: last.unit, quantity: last.quantity };
+  if (food.unit_grams && !food.liquid) return { unit: 'unit', quantity: 1 };
+  return { unit: 'g', quantity: food.liquid ? food.unit_grams || 250 : 100 };
+}
+const gramsOf = (food, { unit, quantity }) => unit === 'g' ? quantity : quantity * food.unit_grams;
+const kcalOf = (food, amount) => food.kcal * gramsOf(food, amount) / 100;
+const amountText = (food, { unit, quantity }) => `${fmt(quantity, 2)} ${unit === 'g' ? (food.liquid ? 'ml' : 'g') : unitName(food)}`;
 
 export function openQuantity(food, { initial, onSave, onDelete }) {
   const units = [];
   if (!food.portion_only) units.push(['g', food.liquid ? t('Millilitres') : t('Grammes')]);
-  if (food.unit_grams) units.push(['unit', t(food.unit_label || 'unité') + (food.liquid ? ` (${fmt(food.unit_grams)} ml)` : '')]);
-  const last = initial || food.last;
-  // Une boisson se saisit d'abord en ml.
-  let unit = last && units.some(u => u[0] === last.unit) ? last.unit : food.unit_grams && !food.liquid ? 'unit' : 'g';
+  if (food.unit_grams) units.push(['unit', unitName(food) + (food.liquid ? ` (${fmt(food.unit_grams)} ml)` : '')]);
+  const chosen = defaults(food, initial);
+  let unit = chosen.unit;
   const start = { g: food.unit_grams && !food.portion_only ? food.unit_grams : food.liquid ? 250 : 100, unit: 1 };
-  if (last && last.unit === unit) start[unit] = last.quantity;
+  start[unit] = chosen.quantity;
 
   const node = el(html`<div class="sheet"><div class="grip"></div>
     <div class="food-head"><em>${food.icon}</em><span><strong>${foodName(food)}</strong><small>${food.brand || describe(food)}</small></span></div>
@@ -26,7 +37,7 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
 
   let control;
   const update = quantity => {
-    const grams = unit === 'g' ? quantity : quantity * food.unit_grams;
+    const grams = gramsOf(food, { unit, quantity });
     node.querySelector('.live p b').textContent = fmt(food.kcal * grams / 100);
     node.querySelectorAll('[data-k]').forEach(b => b.textContent = fmt(food[b.dataset.k] * grams / 100, 1) + ' g');
   };
@@ -35,7 +46,7 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
     control = unit === 'g'
       ? dial({ value, min: 1, max: Math.max(food.liquid ? 1000 : 500, Math.ceil(value * 2)), nudge: food.liquid ? 10 : 5,
           unit: food.liquid ? 'ml' : 'g', label: food.liquid ? t('Quantité en millilitres') : t('Quantité en grammes'), onChange: update })
-      : dial({ value, min: 0.5, max: Math.max(10, value * 2), step: 0.5, unit: t(food.unit_label || 'unité'), label: t('Quantité'), onChange: update });
+      : dial({ value, min: 0.5, max: Math.max(10, value * 2), step: 0.5, unit: unitName(food), label: t('Quantité'), onChange: update });
     node.querySelector('.slot, .dial').replaceWith(control.node);
     node.querySelectorAll('[data-action=unit]').forEach(b => b.classList.toggle('on', b.dataset.v === unit));
     update(control.value);
@@ -54,12 +65,18 @@ export function openQuantity(food, { initial, onSave, onDelete }) {
   build();
 }
 
+// Feuille fermée : attendre le retour du navigateur avant d'ouvrir la suivante.
+const afterClose = task => addEventListener('popstate', task, { once: true });
+const emojiPicker = selected => html`<div class="emojis">${EMOJIS.map(e =>
+  html`<button type="button" data-action="icon" class="${e === selected ? 'on' : ''}">${e}</button>`)}</div>`;
+const select = (node, selector, button) => node.querySelectorAll(selector).forEach(b => b.classList.toggle('on', b === button));
+
 function openCustomForm(name, onCreated) {
   let basis = 'portion', icon = EMOJIS[0];
   const node = el(html`<div class="sheet"><div class="grip"></div><h3>${t('Nouvel aliment')}</h3>
     <form novalidate>
       <input name="name" placeholder="${t('Nom (ex : gratin maison)')}" maxlength="80" value="${name}">
-      <div class="emojis">${EMOJIS.map((e, i) => html`<button type="button" data-action="icon" class="${i ? '' : 'on'}">${e}</button>`)}</div>
+      ${emojiPicker(icon)}
       <div class="segmented"><button type="button" data-action="basis" data-v="portion" class="on">${t('Par portion')}</button><button type="button" data-action="basis" data-v="100g">${t('Pour 100 g')}</button><button type="button" data-action="basis" data-v="100ml">${t('Pour 100 ml')}</button></div>
       <input name="kcal" inputmode="decimal" placeholder="${t('Calories (kcal)')}">
       <div class="three"><input name="carbs" inputmode="decimal" placeholder="${t('Glucides')} g"><input name="protein" inputmode="decimal" placeholder="${t('Protéines')} g"><input name="fat" inputmode="decimal" placeholder="${t('Lipides')} g"></div>
@@ -67,10 +84,9 @@ function openCustomForm(name, onCreated) {
       <button class="primary">${t('Créer')}</button>
     </form></div>`);
   const close = openLayer(node, { sheet: true });
-  const pick = (selector, button) => node.querySelectorAll(selector).forEach(b => b.classList.toggle('on', b === button));
   onAction(node, {
-    icon: button => { icon = button.textContent; pick('[data-action=icon]', button); },
-    basis: button => { basis = button.dataset.v; pick('[data-action=basis]', button); },
+    icon: button => { icon = button.textContent; select(node, '[data-action=icon]', button); },
+    basis: button => { basis = button.dataset.v; select(node, '[data-action=basis]', button); },
   });
   node.querySelector('form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -80,47 +96,59 @@ function openCustomForm(name, onCreated) {
       const food = await api('POST', '/foods', { name: fields.name, icon, basis, kcal: read(fields.kcal),
         carbs: read(fields.carbs), protein: read(fields.protein), fat: read(fields.fat) });
       close();
-      // Attendre la fermeture avant d'ouvrir la feuille suivante (historique du navigateur).
-      addEventListener('popstate', () => onCreated(food), { once: true });
+      afterClose(() => onCreated(food));
     } catch (error) {
       node.querySelector('.form-error').textContent = error.message;
     }
   });
 }
 
-export function openAdd(meal, date, onChange) {
-  const node = el(html`<div class="page">
-    <header class="bar-top"><button class="round" data-action="back" aria-label="${t('Retour')}">‹</button>
-      <h3>${t(MEALS[meal].name)}<small>${dayTitle(date)}</small></h3><span></span></header>
-    <div class="search">
-      <input type="search" placeholder="${t('Aliment, marque ou code-barres')}" enterkeyhint="search" autocomplete="off" aria-label="${t('Rechercher un aliment')}">
-      <button class="round" data-action="scan" aria-label="${t('Scanner un code-barres')}">${icons.barcode}</button>
-      <button class="round" data-action="custom" aria-label="${t('Créer un aliment')}">${icons.custom}</button>
+// ---------- liste d'aliments avec les vues Recherche, Code-barres et Custom ----------
+// Sert à ajouter à un repas comme à composer un plat (onPick reçoit l'aliment choisi).
+function foodBrowser({ onPick, onQuickAdd }) {
+  const node = el(html`<div>
+    <div class="modes">
+      <button data-action="mode" data-v="search" class="on">${icons.search}<span>${t('Recherche')}</span></button>
+      <button data-action="scan">${icons.barcode}<span>${t('Code-barres')}</span></button>
+      <button data-action="mode" data-v="custom">${icons.custom}<span>${t('Custom')}</span></button>
     </div>
-    <div class="segmented tabs"><button data-action="tab" data-v="history" class="on">${t('Historique')}</button><button data-action="tab" data-v="custom">${t('Mes aliments')}</button></div>
+    <label class="search">${icons.search}<input type="search" placeholder="${t('Aliment, marque ou code-barres')}" enterkeyhint="search" autocomplete="off" aria-label="${t('Rechercher un aliment')}"></label>
+    <div class="create" hidden><button class="primary ghost" data-action="new-food">${t('Nouvel aliment')}</button><button class="primary ghost" data-action="new-dish">${t('Nouveau plat')}</button></div>
     <ul class="foods"></ul>
     <p class="status muted center-text"></p>
   </div>`);
   const input = node.querySelector('input'), list = node.querySelector('.foods'), status = node.querySelector('.status');
-  let tab = 'history', shown = [], sequence = 0, timer;
+  let mode = 'search', shown = [], sequence = 0, timer;
 
   const draw = (foods, empty) => {
     shown = foods;
-    list.innerHTML = String(foods.length ? html`${foods.map((f, i) => html`<li>
-      <button data-action="pick" data-i="${i}"><em>${f.icon}</em><span><strong>${foodName(f)}</strong>
-        <small>${f.brand ? f.brand + ' · ' : ''}${describe(f)}</small></span><b class="plus">+</b></button>
-      ${tab === 'custom' && !input.value.trim() ? html`<button class="trash" data-action="remove" data-i="${i}" aria-label="${t('Supprimer')} ${foodName(f)}">✕</button>` : ''}
-    </li>`)}` : html`<li class="empty">${empty}</li>`);
+    list.innerHTML = String(foods.length ? html`${foods.map((f, i) => {
+      const amount = defaults(f);
+      return html`<li>
+        <button data-action="pick" data-i="${i}"><em>${f.icon}</em><span><strong>${foodName(f)}</strong>
+          <small>${amountText(f, amount)}${f.is_dish ? ' · ' + t('plat') : ''}${f.brand ? ' · ' + f.brand : ''}</small></span>
+          <b class="kcal">${fmt(kcalOf(f, amount))} kcal</b></button>
+        <button class="plus" data-action="quick" data-i="${i}" aria-label="${t('Ajouter {name}', { name: foodName(f) })}">+</button>
+        ${mode === 'custom' && f.is_dish ? html`<button class="trash" data-action="edit" data-i="${i}" aria-label="${t('Modifier {name}', { name: f.name })}">✎</button>` : ''}
+        ${mode === 'custom' ? html`<button class="trash" data-action="remove" data-i="${i}" aria-label="${t('Supprimer')} ${f.name}">✕</button>` : ''}
+      </li>`;
+    })}` : html`<li class="empty">${empty}</li>`);
   };
 
-  const search = guard(async () => {
+  const refresh = guard(async () => {
     clearTimeout(timer);
     const query = input.value.trim(), mine = ++sequence;
-    node.querySelector('.tabs').hidden = !!query;
+    node.querySelector('.create').hidden = mode !== 'custom';
     status.textContent = '';
+    if (mode === 'custom') {
+      const { foods } = await api('GET', '/foods?scope=custom');
+      const words = query.toLocaleLowerCase();
+      if (mine === sequence) draw(foods.filter(f => f.name.toLocaleLowerCase().includes(words)), t('Vos plats et aliments créés apparaîtront ici.'));
+      return;
+    }
     if (!query) {
-      const { foods } = await api('GET', `/foods?scope=${tab}`);
-      if (mine === sequence) draw(foods, tab === 'custom' ? t('Créez vos aliments avec le crayon ci-dessus.') : t('Vos aliments déjà saisis apparaîtront ici.'));
+      const { foods } = await api('GET', '/foods');
+      if (mine === sequence) draw(foods, t('Vos aliments déjà saisis apparaîtront ici.'));
       return;
     }
     const local = (await api('GET', `/foods?q=${encodeURIComponent(query)}`)).foods;
@@ -142,49 +170,126 @@ export function openAdd(meal, date, onChange) {
     }, 600);
   });
 
-  const choose = food => openQuantity(food, {
-    onSave: async values => {
-      await api('POST', '/entries', { date, meal, food_id: food.id, ...values });
-      food.last = values;
-      await onChange();
-      if (!input.value.trim()) search();
-    },
-  });
-
-  const close = openLayer(node, { onClose: () => { clearTimeout(timer); sequence++; } });
+  const show = next => {
+    mode = next;
+    select(node, '[data-action=mode]', node.querySelector(`[data-v=${mode}]`));
+    refresh();
+  };
   const scanned = guard(async code => {
     const { foods } = await api('GET', `/foods/barcode/${encodeURIComponent(code)}`);
-    input.value = code;
+    show('search');
     clearTimeout(timer);
     sequence++;
-    node.querySelector('.tabs').hidden = true;
+    input.value = code;
     draw(foods, t('Code {code} inconnu. Créez l’aliment avec le crayon.', { code }));
     status.textContent = '';
-    if (foods.length) choose(foods[0]);
+    if (foods.length) onPick(foods[0]);
   });
+
   onAction(node, {
+    mode: button => { input.value = ''; show(button.dataset.v); },
     scan: () => openScanner(scanned),
-    back: () => close(),
-    tab: button => {
-      tab = button.dataset.v;
-      node.querySelectorAll('[data-action=tab]').forEach(b => b.classList.toggle('on', b === button));
-      search();
-    },
-    pick: button => choose(shown[button.dataset.i]),
-    custom: () => openCustomForm(input.value.trim(), food => {
-      input.value = '';
-      tab = 'custom';
-      node.querySelectorAll('[data-action=tab]').forEach(b => b.classList.toggle('on', b.dataset.v === tab));
-      search();
-      choose(food);
+    pick: button => onPick(shown[button.dataset.i]),
+    quick: guard(async button => {
+      const food = shown[button.dataset.i];
+      button.disabled = true;
+      try { await onQuickAdd(food, defaults(food)); }
+      finally { button.disabled = false; }
     }),
+    'new-food': () => openCustomForm(input.value.trim(), food => { input.value = ''; show('custom'); onPick(food); }),
+    'new-dish': () => openDish(null, () => show('custom')),
+    edit: guard(async button => openDish(await api('GET', `/dishes/${shown[button.dataset.i].id}`), () => show('custom'))),
     remove: guard(async button => {
       const food = shown[button.dataset.i];
       if (!confirm(t('Supprimer « {name} » ?', { name: foodName(food) }))) return;
       await api('DELETE', `/foods/${food.id}`);
-      search();
+      refresh();
     }),
   });
-  input.addEventListener('input', search);
-  search();
+  input.addEventListener('input', refresh);
+  refresh();
+  return { node, refresh, query: () => input.value.trim(), stop: () => { clearTimeout(timer); sequence++; } };
+}
+
+const page = title => el(html`<div class="page"><header class="bar-top"><button class="round" data-action="back" aria-label="${t('Retour')}">‹</button>
+  <h3>${title}</h3><span></span></header></div>`);
+
+export function openAdd(meal, date, onChange) {
+  const node = page(html`${t(MEALS[meal].name)}<small>${dayTitle(date)}</small>`);
+  const add = async (food, amount) => {
+    await api('POST', '/entries', { date, meal, food_id: food.id, ...amount });
+    food.last = amount;
+    await onChange();
+    if (!browser.query()) browser.refresh();
+  };
+  const browser = foodBrowser({
+    onPick: food => openQuantity(food, { onSave: amount => add(food, amount) }),
+    onQuickAdd: async (food, amount) => { await add(food, amount); toast(t('Ajouté')); },
+  });
+  node.append(browser.node);
+  const close = openLayer(node, { onClose: browser.stop });
+  onAction(node.querySelector('header'), { back: () => close() });
+}
+
+// ---------- plats composés de plusieurs aliments (ou d'autres plats) ----------
+function openDish(dish, onSaved) {
+  let icon = dish?.icon || '🍲';
+  const items = dish ? [...dish.items] : [];
+  const node = page(t(dish ? 'Modifier le plat' : 'Nouveau plat'));
+  node.append(el(html`<div>
+    <input name="name" placeholder="${t('Nom du plat')}" maxlength="80" value="${dish?.name || ''}">
+    ${emojiPicker(icon)}
+    <ul class="foods items"></ul>
+    <button class="primary ghost" data-action="add-item">${t('Ajouter un élément')}</button>
+    <p class="center-text total"></p>
+    <p class="form-error" role="alert"></p>
+    <button class="primary" data-action="save">${t('Enregistrer le plat')}</button>
+  </div>`));
+  const draw = () => {
+    node.querySelector('.items').innerHTML = String(items.length ? html`${items.map((item, i) => html`<li>
+      <button data-action="change" data-i="${i}"><em>${item.food.icon}</em><span><strong>${foodName(item.food)}</strong><small>${amountText(item.food, item)}</small></span>
+        <b class="kcal">${fmt(kcalOf(item.food, item))} kcal</b></button>
+      <button class="trash" data-action="drop" data-i="${i}" aria-label="${t('Supprimer')}">✕</button></li>`)}`
+      : html`<li class="empty">${t('Ajoutez les éléments qui composent le plat.')}</li>`);
+    node.querySelector('.total').textContent = `${t('Total du plat')} : ${fmt(items.reduce((sum, i) => sum + kcalOf(i.food, i), 0))} kcal`;
+  };
+  const close = openLayer(node);
+  const pickItem = () => {
+    const picker = page(t('Choisir un élément'));
+    const add = (food, amount) => { items.push({ food, ...amount }); draw(); };
+    const browser = foodBrowser({
+      onPick: food => openQuantity(food, { onSave: async amount => add(food, amount) }),
+      onQuickAdd: async (food, amount) => { add(food, amount); toast(t('Ajouté')); },
+    });
+    picker.append(browser.node);
+    const closePicker = openLayer(picker, { onClose: browser.stop });
+    onAction(picker.querySelector('header'), { back: () => closePicker() });
+  };
+  onAction(node, {
+    back: () => close(),
+    icon: button => { icon = button.textContent; select(node, '[data-action=icon]', button); },
+    'add-item': pickItem,
+    change: button => {
+      const item = items[button.dataset.i];
+      openQuantity(item.food, { initial: item, onSave: async amount => { Object.assign(item, amount); draw(); },
+        onDelete: async () => { items.splice(items.indexOf(item), 1); draw(); } });
+    },
+    drop: button => { items.splice(Number(button.dataset.i), 1); draw(); },
+    save: guard(async button => {
+      button.disabled = true;
+      try {
+        const body = { name: node.querySelector('[name=name]').value, icon,
+          items: items.map(i => ({ food_id: i.food.id, unit: i.unit, quantity: i.quantity })) };
+        await api(dish ? 'PUT' : 'POST', dish ? `/dishes/${dish.id}` : '/dishes', body);
+        close();
+        toast(t('Plat enregistré'));
+        onSaved();
+      } catch (error) {
+        node.querySelector('.form-error').textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }),
+  });
+  draw();
 }

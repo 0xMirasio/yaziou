@@ -44,13 +44,24 @@ export function showAuth(root, onDone) {
 export function showSetup(root, profile, onDone) {
   const nextYear = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return iso(d); };
   const data = profile ? {
-    sex: profile.sex, age: profile.age, height_cm: profile.height_cm, weight: profile.weight,
+    mode: profile.mode, sex: profile.sex, age: profile.age, height_cm: profile.height_cm, weight: profile.weight,
     target_weight: profile.target_weight, deficit: profile.deficit,
     target_date: profile.target_date > today() ? profile.target_date : nextYear(),
-  } : { sex: null, age: 30, height_cm: 170, weight: 70, target_weight: null, deficit: 300, target_date: nextYear() };
+  } : { mode: null, sex: null, age: 30, height_cm: 170, weight: 70, target_weight: null, deficit: 300, target_date: nextYear() };
 
   const number = (key, options) => () => dial({ ...options, value: data[key], onChange: v => data[key] = v }).node;
+  const gain = () => data.mode === 'gain';
   const steps = [
+    { title: t('Votre but ?'), body: () => {
+      const node = el(html`<div class="choices">${[['loss', '📉', t('Perdre du poids')], ['gain', '💪', t('Prise de masse')]].map(([v, i, text]) =>
+        html`<button class="choice ${data.mode === v ? 'on' : ''}" data-action="mode" data-v="${v}"><span>${i}</span>${text}</button>`)}</div>`);
+      onAction(node, { mode: button => {
+        if (data.mode !== button.dataset.v) data.target_weight = profile && profile.mode === button.dataset.v ? profile.target_weight : null;
+        data.mode = button.dataset.v;
+        go(1);
+      } });
+      return node;
+    } },
     { title: t('Vous êtes…'), hint: t('Pour estimer votre métabolisme.'), body: () => {
       const node = el(html`<div class="choices">${[['f', '👩', t('Femme')], ['m', '👨', t('Homme')]].map(([v, i, text]) =>
         html`<button class="choice ${data.sex === v ? 'on' : ''}" data-action="sex" data-v="${v}"><span>${i}</span>${text}</button>`)}</div>`);
@@ -61,20 +72,22 @@ export function showSetup(root, profile, onDone) {
     { title: t('Votre taille'), body: number('height_cm', { min: 120, max: 220, unit: 'cm', label: t('Taille') }) },
     { title: t('Votre poids actuel'), body: number('weight', { min: 35, max: 200, step: 0.1, unit: 'kg', label: t('Poids') }) },
     { title: t('Votre objectif de poids'), body: () => {
-      data.target_weight ??= Math.max(35, Math.round(data.weight - 5));
+      data.target_weight ??= Math.min(200, Math.max(35, Math.round(data.weight + (gain() ? 5 : -5))));
       return number('target_weight', { min: 35, max: 200, step: 0.1, nudge: 0.5, unit: 'kg', label: t('Objectif') })();
     } },
-    { title: t('Déficit souhaité'), hint: t('Calories retirées chaque jour. 300 kcal est un rythme doux.'),
-      body: number('deficit', { min: 0, max: 1000, step: 50, unit: 'kcal', label: t('Déficit') }) },
+    { get title() { return gain() ? t('Surplus souhaité') : t('Déficit souhaité'); },
+      get hint() { return gain() ? t('Calories ajoutées chaque jour. 250 à 500 kcal limitent la prise de gras.') : t('Calories retirées chaque jour. 300 kcal est un rythme doux.'); },
+      body: () => number('deficit', { min: 0, max: 1000, step: 50, unit: 'kcal', label: gain() ? t('Surplus') : t('Déficit') })() },
     { title: t('Objectif pour quand ?'), body: () => {
       const node = el(html`<div><input type="date" class="big-date" min="${addDays(today(), 1)}" value="${data.target_date}" aria-label="${t('Date cible')}">
         <p class="muted pace"></p></div>`);
       const input = node.querySelector('input');
       const pace = () => {
         const days = Math.round((parseDate(data.target_date) - parseDate(today())) / 86400000);
-        const needed = Math.round((data.weight - data.target_weight) * 7700 / days);
+        const needed = Math.round((gain() ? data.target_weight - data.weight : data.weight - data.target_weight) * 7700 / days);
         node.querySelector('.pace').textContent = needed > 0
-          ? t('Pour atteindre {weight} kg le {date}, il faut un déficit moyen d’environ {needed} kcal par jour (vous avez choisi {chosen}).', { weight: fmt(data.target_weight, 1), date: formatDate(data.target_date, { day: 'numeric', month: 'long', year: 'numeric' }), needed: fmt(needed), chosen: fmt(data.deficit) })
+          ? t(gain() ? 'Pour atteindre {weight} kg le {date}, il faut un surplus moyen d’environ {needed} kcal par jour (vous avez choisi {chosen}).'
+              : 'Pour atteindre {weight} kg le {date}, il faut un déficit moyen d’environ {needed} kcal par jour (vous avez choisi {chosen}).', { weight: fmt(data.target_weight, 1), date: formatDate(data.target_date, { day: 'numeric', month: 'long', year: 'numeric' }), needed: fmt(needed), chosen: fmt(data.deficit) })
           : '';
       };
       input.addEventListener('change', () => { data.target_date = input.value || nextYear(); pace(); });
@@ -109,8 +122,9 @@ export function showSetup(root, profile, onDone) {
       <div class="burst">🎯</div>
       <h2>${t('Votre objectif')}</h2>
       <p class="huge">${fmt(result.kcal)}</p><p class="muted">${t('kcal par jour')}</p>
-      <p class="muted">${t(result.garmin ? 'Métabolisme de base {bmr} · dépense hors activité {tdee} · déficit {deficit} (l’activité Garmin s’ajoute chaque jour)'
-        : 'Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · déficit {deficit}', { bmr: fmt(result.bmr), tdee: fmt(result.tdee), deficit: fmt(result.deficit) })}</p>
+      <p class="muted">${t(result.garmin ? 'Métabolisme de base {bmr} · dépense hors activité {tdee} · {word} {deficit} (l’activité Garmin s’ajoute chaque jour)'
+        : 'Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · {word} {deficit}',
+        { bmr: fmt(result.bmr), tdee: fmt(result.tdee), deficit: fmt(result.deficit), word: gain() ? t('surplus') : t('déficit') })}</p>
       ${result.floored ? html`<p class="warning">${t('Objectif relevé au minimum conseillé de {kcal} kcal.', { kcal: fmt(result.kcal) })}</p>` : ''}
       <button class="primary">${t('C’est parti')}</button>
     </main>`);
@@ -120,10 +134,12 @@ export function showSetup(root, profile, onDone) {
   onAction(node, {
     back: () => index ? go(-1) : close?.(),
     next: guard(async button => {
-      if (index === 0 && !data.sex) { node.querySelector('.form-error').textContent = t('Choisissez une option.'); return; }
+      const error = message => node.querySelector('.form-error').textContent = message;
+      if ((index === 0 && !data.mode) || (index === 1 && !data.sex)) return error(t('Choisissez une option.'));
       if (index < steps.length - 1) return go(1);
       button.disabled = true;
       try { finish(await api('PUT', '/profile', { ...data, today: today() })); }
+      catch (failure) { error(failure.message); }
       finally { button.disabled = false; }
     }),
   });

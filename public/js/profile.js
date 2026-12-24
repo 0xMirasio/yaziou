@@ -96,7 +96,7 @@ export async function loadProfile(root, username, onLogout) {
     </div>
 
     <section class="card daily">
-      <div><b>${fmt(profile.kcal)} kcal</b><small>${profile.kcal_manual ? t('Objectif fixé à la main') : t('Objectif calculé automatiquement')}${profile.garmin ? ' · ' + t('+ activité Garmin') : ''}</small></div>
+      <div><b>${fmt(profile.kcal)} kcal</b><small>${profile.mode === 'gain' ? '💪 ' + t('Prise de masse') : '📉 ' + t('Perte de poids')} · ${profile.kcal_manual ? t('Objectif fixé à la main') : t('Objectif calculé automatiquement')}${profile.garmin ? ' · ' + t('+ activité Garmin') : ''}</small></div>
       <button class="link" data-action="goal">${t('Modifier')}</button>
     </section>
 

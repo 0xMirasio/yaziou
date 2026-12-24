@@ -150,8 +150,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .layer.closing { animation: fade .2s reverse both; pointer-events: none; }
 .page { min-height: 100%; padding: 0 16px calc(env(safe-area-inset-bottom) + 24px); }
 .bar-top { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; padding: calc(env(safe-area-inset-top) + 12px) 0 12px; }
-.search { display: flex; gap: 10px; align-items: center; }
-.search .round { background: var(--accent); color: #06281d; }
+.search { display: flex; gap: 10px; align-items: center; background: var(--card); border: 1.5px solid var(--line); border-radius: 99px; padding: 0 16px; margin-bottom: 8px; }
+.search:focus-within { border-color: var(--accent); }
+.search svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.search input:not([type=range]) { background: none; border: 0; padding: 14px 0; }
 .segmented { display: flex; gap: 4px; background: var(--card); border-radius: 16px; padding: 4px; margin: 14px 0; }
 .segmented button { flex: 1; padding: 9px; border-radius: 12px; font-weight: 700; text-transform: capitalize; }
 .segmented button.on { background: var(--card2); color: var(--accent); }
@@ -161,7 +163,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .foods span, .food-head span { flex: 1; min-width: 0; }
 .foods strong, .food-head strong { display: block; overflow-wrap: anywhere; }
 .foods b { white-space: nowrap; }
-.foods .plus { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; font-size: 1.4rem; }
+.foods .kcal { color: var(--accent); font-size: .95rem; }
+.foods .plus { width: 36px; height: 36px; flex: none; margin-left: 10px; border-radius: 50%; background: var(--accent); color: #06281d; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; }
 .foods .trash { color: var(--muted); padding: 12px; }
 .foods li.empty { display: block; border: 0; }
 .status { margin-top: 14px; font-size: .85rem; }
@@ -261,3 +264,14 @@ td + td { text-align: right; font-weight: 700; }
 .viewport i { position: absolute; left: 10%; right: 10%; top: 35%; bottom: 35%; border: 3px solid var(--accent); border-radius: 16px; pointer-events: none; }
 .layer.scanner-layer { animation: none; }
 .scanner .status { margin-top: 14px; min-height: 2.8em; }
+
+/* modes d'ajout et plats */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.modes button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 18px; background: var(--card); border: 1.5px solid var(--line); font-size: .85rem; font-weight: 700; }
+.modes svg { width: 24px; height: 24px; }
+.modes button.on { border-color: var(--accent); color: var(--accent); }
+.create { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.create .primary { margin-top: 0; padding: 12px; }
+.items { margin: 6px 0; }
+.total { font: 900 1.3rem var(--round); margin-top: 14px; }
+.page input[name=name] { margin-bottom: 10px; }

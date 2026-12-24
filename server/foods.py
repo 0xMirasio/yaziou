@@ -54,7 +54,7 @@ def seed(conn):
 def public(row):
     keys = ("id", "source", "name", "name_en", "brand", "icon", "kcal", "protein", "carbs", "fat",
             "unit_label", "unit_grams", "portion_only")
-    return {**{key: row[key] for key in keys}, "liquid": bool(row["liquid"])}
+    return {**{key: row[key] for key in keys}, "liquid": bool(row["liquid"]), "is_dish": bool(row["is_dish"])}
 
 
 # Dernière quantité saisie par l'utilisateur, proposée par défaut.
