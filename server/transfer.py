@@ -1,5 +1,6 @@
 """Export et import JSON des données d'un compte."""
 import math
+import re
 from datetime import date, datetime, timezone
 
 import foods
@@ -31,6 +32,7 @@ def export_data(conn, user_id):
         "foods": food_rows,
         "dish_items": rows("SELECT i.dish_id, i.food_id, i.unit, i.quantity FROM dish_items i JOIN foods d ON d.id = i.dish_id "
                            "WHERE d.owner_id = ? ORDER BY i.dish_id, i.position", user_id),
+        "sports": rows("SELECT date, sport, minutes, kcal FROM sports WHERE user_id = ? ORDER BY id", user_id),
         "activity": rows("SELECT date, kcal, fetched_at FROM activity WHERE user_id = ? ORDER BY date", user_id),
         "entries": rows(f"SELECT food_id, {', '.join(ENTRY_KEYS)} FROM entries WHERE user_id = ? ORDER BY id", user_id),
     }
@@ -81,7 +83,7 @@ def import_data(conn, user_id, data):
 
 def _import(conn, user_id, data):
     _check(isinstance(data, dict) and data.get("app") == "yaziou" and data.get("format") == FORMAT)
-    for table in ("entries", "day_goals", "weights", "profiles", "activity"):
+    for table in ("entries", "day_goals", "weights", "profiles", "activity", "sports"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM dish_items WHERE dish_id IN (SELECT id FROM foods WHERE owner_id = ?)", (user_id,))
     conn.execute("DELETE FROM foods WHERE owner_id = ?", (user_id,))
@@ -101,6 +103,10 @@ def _import(conn, user_id, data):
         conn.execute("INSERT OR REPLACE INTO day_goals VALUES (?, ?, ?)",
                      (user_id, _day(g["date"]), int(_num(g["kcal"], 0, 20000))))
 
+    for s in _list(data.get("sports", []), 40000):  # absent des exports antérieurs à la 1.4.4
+        _check(isinstance(s["sport"], str) and re.fullmatch(r"[a-z_]{2,40}", s["sport"]))
+        conn.execute("INSERT INTO sports (user_id, date, sport, minutes, kcal) VALUES (?, ?, ?, ?, ?)",
+                     (user_id, _day(s["date"]), s["sport"], round(_num(s["minutes"], 1, 1440)), round(_num(s["kcal"], 0, 10000))))
     for a in _list(data.get("activity", []), 40000):  # absent des exports antérieurs à la 1.2.0
         conn.execute("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)",
                      (user_id, _day(a["date"]), int(_num(a["kcal"], 0, 10000)), int(_num(a["fetched_at"], 0, 2 ** 40))))

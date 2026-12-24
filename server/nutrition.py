@@ -31,6 +31,7 @@ def macros(kcal, mode="loss", weight_kg=70):
     return {"carbs": round((kcal - 4 * protein - 9 * fat) / 4), "protein": round(protein), "fat": round(fat)}
 
 
-def meal_goals(kcal):
-    half = round(kcal / 2)
-    return {"breakfast": 0, "lunch": half, "dinner": half, "snack": 0}
+def meal_goals(kcal, sport=0):
+    """Le sport saisi s'ajoute par moitié au déjeuner et au dîner."""
+    half, lunch_bonus = round(kcal / 2), sport // 2
+    return {"breakfast": 0, "lunch": half + lunch_bonus, "dinner": half + sport - lunch_bonus, "snack": 0}

@@ -26,7 +26,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -322,14 +322,18 @@ def get_day(req):
     on, today = day(req.query.get("date")), day(req.query.get("today"))
     profile = require_profile(req.conn, user_id)
     base, burned = goal_for(req.conn, user_id, on, profile), burned_on(req.conn, user_id, on)
-    kcal = base + burned
+    sports = [dict(r) for r in req.conn.execute(
+        "SELECT id, sport, minutes, kcal FROM sports WHERE user_id = ? AND date = ? ORDER BY id", (user_id, on))]
+    sport_kcal = sum(s["kcal"] for s in sports)
+    kcal = base + burned + sport_kcal
     entries = [dict(r) for r in req.conn.execute(
         "SELECT e.id, e.food_id, e.meal, e.unit, e.quantity, e.kcal, e.protein, e.carbs, e.fat, "
         "f.name, f.name_en, f.brand, f.icon, f.unit_label, f.liquid FROM entries e JOIN foods f ON f.id = e.food_id "
         "WHERE e.user_id = ? AND e.date = ? ORDER BY e.id", (user_id, on))]
     exact = req.conn.execute("SELECT kg FROM weights WHERE user_id = ? AND date = ?", (user_id, on)).fetchone()
     return {"date": on, "entries": entries,
-            "goal": {"kcal": kcal, "base": base, **nutrition.macros(kcal, profile["mode"], weight_on(req.conn, user_id, on, profile)), "meals": nutrition.meal_goals(kcal)},
+            "goal": {"kcal": kcal, "base": base, **nutrition.macros(kcal, profile["mode"], weight_on(req.conn, user_id, on, profile)), "meals": nutrition.meal_goals(base + burned, sport_kcal)},
+            "sports": sports, "garmin": linked(req.conn, user_id) is not None,
             "burned": burned, "sync": needs_sync(req.conn, user_id, on, today),
             "weight": {"kg": weight_on(req.conn, user_id, on, profile), "measured": exact is not None,
                        "target": profile["target_weight"]},
@@ -342,7 +346,8 @@ def calendar(req):
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise ApiError(400, "Mois invalide.")
     rows = req.conn.execute(
-        "SELECT e.date, SUM(e.kcal) AS kcal, g.kcal + COALESCE(a.kcal, 0) AS goal FROM entries e "
+        "SELECT e.date, SUM(e.kcal) AS kcal, g.kcal + COALESCE(a.kcal, 0) + "
+        "(SELECT COALESCE(SUM(s.kcal), 0) FROM sports s WHERE s.user_id = e.user_id AND s.date = e.date) AS goal FROM entries e "
         "LEFT JOIN activity a ON a.user_id = e.user_id AND a.date = e.date "
         "LEFT JOIN day_goals g ON g.user_id = e.user_id AND g.date = e.date "
         "WHERE e.user_id = ? AND e.date LIKE ? GROUP BY e.date", (req.user["id"], month + "-%"))
@@ -596,6 +601,46 @@ def stats(req):
     logged = req.conn.execute("SELECT COUNT(DISTINCT date) FROM entries WHERE user_id = ?", (user_id,)).fetchone()[0]
     return {"profile": profile_payload(req.conn, user_id, today), "weights": weights, "logged_days": logged,
             "streak": streak(req.conn, user_id, today)}
+
+
+# ---------- sport ----------
+
+def sport_values(body):
+    sport = str(body.get("sport") or "")
+    if not re.fullmatch(r"[a-z_]{2,40}", sport):
+        raise ApiError(400, "Sport inconnu.")
+    return (sport, round(number(body, "minutes", 1, 1440, "Durée (minutes)")),
+            round(number(body, "kcal", 0, 10000, "Calories")))
+
+
+def own_sport(req, sport_id):
+    row = req.conn.execute("SELECT * FROM sports WHERE id = ? AND user_id = ?", (int(sport_id), req.user["id"])).fetchone()
+    if not row:
+        raise ApiError(404, "Saisie introuvable.")
+    return row
+
+
+@route("POST", r"/api/sports")
+def add_sport(req):
+    user_id, on = req.user["id"], day(req.body.get("date"))
+    values = sport_values(req.body)
+    snapshot_goal(req.conn, user_id, on)
+    cursor = req.conn.execute("INSERT INTO sports (user_id, date, sport, minutes, kcal) VALUES (?, ?, ?, ?, ?)",
+                              (user_id, on, *values))
+    return {"id": cursor.lastrowid}
+
+
+@route("PUT", r"/api/sports/(\d+)")
+def update_sport(req, sport_id):
+    row = own_sport(req, sport_id)
+    req.conn.execute("UPDATE sports SET sport=?, minutes=?, kcal=? WHERE id=?", (*sport_values(req.body), row["id"]))
+    return {"ok": True}
+
+
+@route("DELETE", r"/api/sports/(\d+)")
+def delete_sport(req, sport_id):
+    req.conn.execute("DELETE FROM sports WHERE id = ?", (own_sport(req, sport_id)["id"],))
+    return {"ok": True}
 
 
 # ---------- IA ----------

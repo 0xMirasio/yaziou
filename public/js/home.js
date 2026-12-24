@@ -1,6 +1,7 @@
 import { MEALS, VERSION, api, dayTitle, dial, el, fmt, formatDate, guard, html, icons, iso, onAction, openLayer, parseDate, toast, today, foodName } from './core.js';
 import { t } from './i18n.js';
 import { openAdd, openQuantity, openDish } from './add.js';
+import { durationText, openSportForm, openSports, sportInfo } from './sports.js';
 
 export const state = { date: today(), followToday: true, day: null };
 let container;
@@ -94,7 +95,7 @@ function draw() {
         <div><b>${fmt(eaten)}</b><span>${t('Mangées')}</span></div>
         <div class="center">${gauge(eaten, goal.kcal)}
           <div class="remaining ${left < 0 ? 'over' : ''}"><b>${fmt(Math.abs(left))}</b><span>${left < 0 ? t('En trop') : t('Restantes')}</span></div></div>
-        <div><b>${fmt(state.day.burned)}</b><span>${t('Brûlées')}</span></div>
+        <div><b>${fmt(state.day.burned + total(state.day.sports, 'kcal'))}</b><span>${t('Brûlées')}</span></div>
       </div>
       <div class="macros">
         ${bar('Glucides', total(entries, 'carbs'), goal.carbs)}
@@ -113,6 +114,16 @@ function draw() {
         <small>${weight.measured ? t('Mesuré ce jour') : t('Dernière mesure')} · ${t('objectif')} ${fmt(weight.target, 1)} kg</small></div>
       <button class="add bright" data-action="weight" aria-label="${t('Ajouter une mesure de poids')}">+</button>
     </section>
+
+    <div class="title"><h2>${t('Sport')}</h2></div>
+    <section class="card">
+      <ul class="foods sports">${state.day.sports.map(s => html`<li>
+        <button data-action="edit-sport" data-id="${s.id}"><em>${sportInfo(s.sport).icon}</em><span><strong>${sportInfo(s.sport).name}</strong><small>${durationText(s.minutes)}</small></span>
+          <b class="kcal">+${fmt(s.kcal)} kcal</b></button>
+        <button class="minus" data-action="remove-sport" data-id="${s.id}" aria-label="${t('Supprimer')} ${sportInfo(s.sport).name}">−</button></li>`)}</ul>
+      <div class="weight"><strong>${t('Ajouter une Activité Sportive')}</strong>
+        <button class="add bright" data-action="sport" aria-label="${t('Ajouter une Activité Sportive')}">+</button></div>
+    </section>
   </div>`);
   onAction(view, {
     add: button => openAdd(button.dataset.meal, state.date, guard(refresh)),
@@ -120,10 +131,28 @@ function draw() {
     calendar: guard(openCalendar),
     details: openDetails,
     weight: openWeight,
+    sport: () => openSports({ ...sportContext(), date: state.date, onChange: refresh }),
+    'edit-sport': button => {
+      const saved = state.day.sports.find(s => s.id === Number(button.dataset.id));
+      openSportForm(saved.sport, { ...sportContext(), initial: saved, onSave: async values => {
+        await api('PUT', `/sports/${saved.id}`, values);
+        await refresh();
+      } });
+    },
+    'remove-sport': guard(async button => {
+      button.disabled = true;
+      try {
+        await api('DELETE', `/sports/${button.dataset.id}`);
+        toast(t('Supprimé'));
+        await refresh();
+      } finally { button.disabled = false; }
+    }),
   });
   container.replaceChildren(view);
   window.scrollTo(0, scroll);
 }
+
+const sportContext = () => ({ weight: state.day.weight.kg, garmin: state.day.garmin });
 
 function sheet(title, body) {
   return el(html`<div class="sheet"><div class="grip"></div><h3>${title}</h3>${body}</div>`);
@@ -133,7 +162,7 @@ function openDetails() {
   const { entries, goal } = state.day;
   const rows = [['Calories', total(entries, 'kcal'), goal.kcal, 'kcal'], ['Glucides', total(entries, 'carbs'), goal.carbs, 'g'],
     ['Protéines', total(entries, 'protein'), goal.protein, 'g'], ['Lipides', total(entries, 'fat'), goal.fat, 'g']];
-  openLayer(sheet(`${t('Détails')} · ${dayTitle(state.date)}`, html`${state.day.burned ? html`<p class="muted">${t('Objectif {base} kcal + {burned} kcal d’activité (Garmin)', { base: fmt(goal.base), burned: fmt(state.day.burned) })}</p>` : ''}<table>${rows.map(([n, v, g, u]) =>
+  openLayer(sheet(`${t('Détails')} · ${dayTitle(state.date)}`, html`${state.day.burned ? html`<p class="muted">${t('Objectif {base} kcal + {burned} kcal d’activité (Garmin)', { base: fmt(goal.base), burned: fmt(state.day.burned) })}</p>` : ''}${state.day.sports.length ? html`<p class="muted">${t('Sport : + {kcal} kcal, répartis entre le déjeuner et le dîner', { kcal: fmt(total(state.day.sports, 'kcal')) })}</p>` : ''}<table>${rows.map(([n, v, g, u]) =>
     html`<tr><td>${t(n)}</td><td class="${v > g ? 'over' : ''}">${fmt(v)} / ${fmt(g)} ${u}</td></tr>`)}</table>
     <table>${Object.keys(MEALS).map(k => html`<tr><td>${MEALS[k].icon} ${t(MEALS[k].name)}</td><td>${fmt(total(entries.filter(e => e.meal === k), 'kcal'))} kcal</td></tr>`)}</table>`), { sheet: true });
 }

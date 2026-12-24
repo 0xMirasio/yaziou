@@ -31,6 +31,7 @@ EN = {
     "Lipides": "Fat", "Quantité (g)": "Quantity (g)", "Quantité": "Quantity", "Aliment": "Food",
     "Objectif (kcal)": "Goal (kcal)",
     "Jeton inconnu : copiez à nouveau le prompt depuis l'onglet IA.": "Unknown token: copy the prompt again from the AI tab.",
+    "Sport inconnu.": "Unknown sport.", "Durée (minutes)": "Duration (minutes)",
     "Enregistré dans Custom": "Saved to Custom", "Petit déjeuner": "Breakfast", "Déjeuner": "Lunch", "Dîner": "Dinner", "En-cas": "Snack",
     "Objectif à préciser.": "Please choose a goal.", "Surplus (kcal)": "Surplus (kcal)",
     "En prise de masse, l'objectif de poids doit être au moins égal au poids actuel.": "When bulking, the goal weight must be at least your current weight.",

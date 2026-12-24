@@ -81,6 +81,11 @@ const EN = {
   'L’ancien jeton ne fonctionnera plus. Continuer ?': 'The old token will stop working. Continue?',
   'Supprimer le jeton ? L’IA ne pourra plus ajouter de plats.': 'Delete the token? The AI will no longer be able to add dishes.',
   'Copie impossible : sélectionnez le texte à la main.': 'Copy failed: select the text manually.',
+  'Sport': 'Sport', 'Ajouter une Activité Sportive': 'Add a sport activity', 'Activité sportive': 'Sport activity',
+  'Rechercher un sport': 'Search a sport', 'environ {kcal} kcal / h': 'about {kcal} kcal / h', 'Durée': 'Duration',
+  'Heures': 'Hours', 'Minutes': 'Minutes', 'Calories brûlées (estimation modifiable)': 'Calories burned (editable estimate)',
+  'Garmin est connecté : n’ajoutez pas une activité déjà enregistrée par votre montre, elle serait comptée deux fois.': 'Garmin is connected: do not add an activity your watch already recorded, it would count twice.',
+  'Sport : + {kcal} kcal, répartis entre le déjeuner et le dîner': 'Sport: + {kcal} kcal, split between lunch and dinner',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

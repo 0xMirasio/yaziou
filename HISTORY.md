@@ -83,3 +83,7 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - IA : envoi uniquement par requête HTTP POST (suppression du lien d'ajout manuel).
 - IA : une IA peut enregistrer un plat custom sans l'ajouter au journal (/api/ai/dish).
 
+## 1.4.4
+
+- Accueil : section Sport. Ajout d'une activité (liste de sports, durée, calories estimées et modifiables), ajoutée à l'objectif du jour, moitié au déjeuner et moitié au dîner.
+
