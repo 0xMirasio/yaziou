@@ -55,3 +55,7 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Garmin : lecture des calories actives corrigée (erreur « calories actives introuvables »).
 - Vérification des boissons en arrière-plan plus lente, pour respecter la limite d'Open Food Facts.
 
+## 1.3.0
+
+- Ajout d'aliments : scan de code-barres avec l'appareil photo (iOS et Android), ou à partir d'une photo.
+

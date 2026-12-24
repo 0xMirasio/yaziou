@@ -24,14 +24,15 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
-CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("application/wasm", ".wasm")
 
 
 class ApiError(Exception):
@@ -350,6 +351,24 @@ def online_foods(req):
     online_limit.check(req.user["id"])
     try:
         products = foods.fetch_online(req.query.get("q", "")[:80])
+    except OSError as error:
+        logging.warning("Open Food Facts indisponible : %s", error)
+        raise ApiError(502, "Open Food Facts ne répond pas, réessayez.")
+    return {"foods": foods.store(req.conn, products)}
+
+
+@route("GET", r"/api/foods/barcode/(\d{6,14})")
+def by_barcode(req, code):
+    """Base locale d'abord, Open Food Facts ensuite. Un UPC-A (12 chiffres) peut y figurer sur 13."""
+    codes = [code, "0" + code] if len(code) == 12 else [code]
+    for candidate in codes:
+        row = req.conn.execute("SELECT * FROM foods WHERE code = ? AND deleted = 0 AND (owner_id IS NULL OR owner_id = ?)",
+                               (f"off:{candidate}", req.user["id"])).fetchone()
+        if row:
+            return {"foods": [foods.public(row)]}
+    online_limit.check(req.user["id"])
+    try:
+        products = next((found for found in map(foods.fetch_online, codes) if found), [])
     except OSError as error:
         logging.warning("Open Food Facts indisponible : %s", error)
         raise ApiError(502, "Open Food Facts ne répond pas, réessayez.")
@@ -725,7 +744,9 @@ class Handler(BaseHTTPRequestHandler):
         kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         if target.name == "index.html":
             data = data.replace(b"__VERSION__", VERSION.encode())
-        self.send(200, data, kind)
+        # La librairie de lecture (près de 1 Mo) change rarement : le navigateur la garde une semaine.
+        cache = {"Cache-Control": "max-age=604800"} if target.parent.name == "vendor" else None
+        self.send(200, data, kind, cache)
 
     def reply(self, status, payload, session=None):
         headers = {}
@@ -739,11 +760,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store" if kind.startswith("application/json") else "no-cache")
+        headers = dict(headers or {})
+        self.send_header("Cache-Control", headers.pop("Cache-Control",
+                                                      "no-store" if kind.startswith("application/json") else "no-cache"))
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        for key, value in (headers or {}).items():
+        for key, value in headers.items():
             self.send_header(key, value)
         self.end_headers()
         if self.command != "HEAD":

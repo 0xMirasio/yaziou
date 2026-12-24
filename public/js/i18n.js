@@ -57,6 +57,12 @@ const EN = {
   'Clé Garmin refusée ou expirée : générez-en une nouvelle.': 'Garmin key rejected or expired: create a new one.',
   'Garmin ne répond pas, réessayez plus tard.': 'Garmin is not responding, try again later.',
   'Réponse de Garmin non reconnue : calories actives introuvables.': 'Unrecognised Garmin response: active calories not found.',
+  'Impossible de charger le lecteur.': 'Could not load the scanner.', 'Scanner un code-barres': 'Scan a barcode',
+  'Démarrage de l’appareil photo…': 'Starting the camera…', 'Choisir une photo': 'Choose a photo',
+  'Aucun code-barres lisible sur cette photo.': 'No readable barcode in this photo.', 'Placez le code-barres dans le cadre.': 'Place the barcode in the frame.',
+  'Accès à l’appareil photo refusé : autorisez-le dans les réglages, ou choisissez une photo.': 'Camera access denied: allow it in settings, or choose a photo.',
+  'Appareil photo indisponible : choisissez une photo.': 'Camera unavailable: choose a photo.',
+  'Code {code} inconnu. Créez l’aliment avec le crayon.': 'Unknown code {code}. Create the food with the pencil.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

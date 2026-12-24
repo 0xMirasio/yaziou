@@ -1,5 +1,6 @@
 import { MEALS, api, dial, el, fmt, guard, html, icons, onAction, openLayer, toast, dayTitle, foodName } from './core.js';
 import { t } from './i18n.js';
+import { openScanner } from './scanner.js';
 
 const EMOJIS = ['🍽️', '🥗', '🍝', '🍲', '🥪', '🍕', '🍔', '🥩', '🍗', '🐟', '🥚', '🧀', '🍞', '🥣', '🍎', '🥦', '🍰', '🍫', '🍪', '🥤', '☕', '🥛'];
 const describe = f => `${fmt(f.kcal)} kcal / ${f.portion_only ? t('portion') : f.liquid ? '100 ml' : '100 g'}`;
@@ -93,6 +94,7 @@ export function openAdd(meal, date, onChange) {
       <h3>${t(MEALS[meal].name)}<small>${dayTitle(date)}</small></h3><span></span></header>
     <div class="search">
       <input type="search" placeholder="${t('Aliment, marque ou code-barres')}" enterkeyhint="search" autocomplete="off" aria-label="${t('Rechercher un aliment')}">
+      <button class="round" data-action="scan" aria-label="${t('Scanner un code-barres')}">${icons.barcode}</button>
       <button class="round" data-action="custom" aria-label="${t('Créer un aliment')}">${icons.custom}</button>
     </div>
     <div class="segmented tabs"><button data-action="tab" data-v="history" class="on">${t('Historique')}</button><button data-action="tab" data-v="custom">${t('Mes aliments')}</button></div>
@@ -150,7 +152,18 @@ export function openAdd(meal, date, onChange) {
   });
 
   const close = openLayer(node, { onClose: () => { clearTimeout(timer); sequence++; } });
+  const scanned = guard(async code => {
+    const { foods } = await api('GET', `/foods/barcode/${encodeURIComponent(code)}`);
+    input.value = code;
+    clearTimeout(timer);
+    sequence++;
+    node.querySelector('.tabs').hidden = true;
+    draw(foods, t('Code {code} inconnu. Créez l’aliment avec le crayon.', { code }));
+    status.textContent = '';
+    if (foods.length) choose(foods[0]);
+  });
   onAction(node, {
+    scan: () => openScanner(scanned),
     back: () => close(),
     tab: button => {
       tab = button.dataset.v;
