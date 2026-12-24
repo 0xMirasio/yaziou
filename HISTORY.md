@@ -59,3 +59,7 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 
 - Ajout d'aliments : scan de code-barres avec l'appareil photo (iOS et Android), ou à partir d'une photo.
 
+## 1.3.1
+
+- Scanner : correction de l'écran noir sur iPhone, et message de diagnostic si la caméra n'envoie pas d'image.
+

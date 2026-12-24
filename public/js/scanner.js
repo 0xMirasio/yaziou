@@ -35,21 +35,28 @@ export function openScanner(onCode) {
   const node = el(html`<div class="page scanner">
     <header class="bar-top"><button class="round" data-action="back" aria-label="${t('Retour')}">‹</button>
       <h3>${t('Scanner un code-barres')}</h3><span></span></header>
-    <div class="viewport"><video playsinline muted autoplay></video><i></i></div>
+    <div class="viewport"><i></i></div>
     <p class="muted center-text status">${t('Démarrage de l’appareil photo…')}</p>
     <button class="primary ghost" data-action="photo">${t('Choisir une photo')}</button>
     <input type="file" accept="image/*" capture="environment" hidden>
   </div>`);
-  const video = node.querySelector('video'), status = node.querySelector('.status'), input = node.querySelector('input');
+  // Créée directement dans la page : Safari (iOS) peut afficher en noir une vidéo issue d'un <template>.
+  const video = document.createElement('video');
+  video.muted = video.playsInline = video.autoplay = true;
+  for (const name of ['muted', 'playsinline', 'autoplay']) video.setAttribute(name, '');
+  node.querySelector('.viewport').prepend(video);
+  const status = node.querySelector('.status'), input = node.querySelector('input');
   const canvas = document.createElement('canvas');
-  let stream, timer, done = false;
+  let stream, timer, check, done = false;
 
   const stop = () => {
     done = true;
     clearTimeout(timer);
+    clearTimeout(check);
     stream?.getTracks().forEach(track => track.stop());
   };
   const close = openLayer(node, { onClose: stop });
+  node.parentElement.classList.add('scanner-layer'); // pas d'animation de transformation autour de la vidéo
   const found = code => {
     if (done) return;
     stop();
@@ -69,6 +76,27 @@ export function openScanner(onCode) {
       return;
     }
     timer = setTimeout(loop, 150);
+  };
+
+  // Image toujours noire après 3 s : relancer la lecture, puis afficher de quoi comprendre.
+  const diagnose = async () => {
+    if (done || !isBlack()) return;
+    video.srcObject = stream;
+    await video.play().catch(console.error);
+    check = setTimeout(() => {
+      if (done || !isBlack()) return;
+      const track = stream.getVideoTracks()[0];
+      status.textContent = t('L’appareil photo n’envoie pas d’image ({info}). Choisissez une photo.', {
+        info: `${video.videoWidth}×${video.videoHeight}, ${video.readyState}, ${track.readyState}${track.muted ? ', muted' : ''}${video.paused ? ', paused' : ''}` });
+    }, 3000);
+  };
+  const isBlack = () => {
+    if (!video.videoWidth) return true;
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 16;
+    const context = probe.getContext('2d', { willReadFrequently: true });
+    context.drawImage(video, 0, 0, 16, 16);
+    return context.getImageData(0, 0, 16, 16).data.every((value, i) => i % 4 === 3 || value < 8);
   };
 
   onAction(node, { back: () => close(), photo: () => input.click() });
@@ -93,6 +121,7 @@ export function openScanner(onCode) {
       await video.play();
       status.textContent = t('Placez le code-barres dans le cadre.');
       loop();
+      check = setTimeout(diagnose, 3000);
     } catch (error) {
       console.error(error);
       status.textContent = error.name === 'NotAllowedError'

@@ -63,6 +63,7 @@ const EN = {
   'Accès à l’appareil photo refusé : autorisez-le dans les réglages, ou choisissez une photo.': 'Camera access denied: allow it in settings, or choose a photo.',
   'Appareil photo indisponible : choisissez une photo.': 'Camera unavailable: choose a photo.',
   'Code {code} inconnu. Créez l’aliment avec le crayon.': 'Unknown code {code}. Create the food with the pencil.',
+  'L’appareil photo n’envoie pas d’image ({info}). Choisissez une photo.': 'The camera sends no image ({info}). Choose a photo.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',
