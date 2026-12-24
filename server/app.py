@@ -24,7 +24,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")

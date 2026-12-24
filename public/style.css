@@ -275,3 +275,4 @@ td + td { text-align: right; font-weight: 700; }
 .items { margin: 6px 0; }
 .total { font: 900 1.3rem var(--round); margin-top: 14px; }
 .page input[name=name] { margin-bottom: 10px; }
+.foods .minus { width: 36px; height: 36px; flex: none; margin-left: 10px; border-radius: 50%; background: #ff5a5f; color: #fff; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; }

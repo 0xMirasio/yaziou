@@ -148,7 +148,8 @@ function openMeal(meal) {
     node.querySelector('.sum').textContent = `${dayTitle(state.date)} · ${fmt(total(entries, 'kcal'))} kcal`;
     node.querySelector('.foods').innerHTML = String(entries.length ? html`${entries.map(e =>
       html`<li><button data-action="edit" data-id="${e.id}"><em>${e.icon}</em><span><strong>${foodName(e)}</strong>
-        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? (e.liquid ? 'ml' : 'g') : t(e.unit_label || 'unité')}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button></li>`)}`
+        <small>${fmt(e.quantity, 2)} ${e.unit === 'g' ? (e.liquid ? 'ml' : 'g') : t(e.unit_label || 'unité')}${e.brand ? ' · ' + e.brand : ''}</small></span><b>${fmt(e.kcal)} kcal</b></button>
+        <button class="minus" data-action="remove" data-id="${e.id}" aria-label="${t('Supprimer')} ${foodName(e)}">−</button></li>`)}`
       : html`<li class="empty">${t('Rien pour le moment.')}</li>`);
   };
   const reload = async () => { await refresh(); list(); };
@@ -156,6 +157,14 @@ function openMeal(meal) {
   onAction(node, {
     back: () => close(),
     add: () => openAdd(meal, state.date, guard(reload)),
+    remove: guard(async button => {
+      button.disabled = true; // évite un second envoi sur un double appui
+      try {
+        await api('DELETE', `/entries/${button.dataset.id}`);
+        toast(t('Supprimé'));
+        await reload();
+      } finally { button.disabled = false; }
+    }),
     edit: guard(async button => {
       const entry = state.day.entries.find(e => e.id === Number(button.dataset.id));
       const food = await api('GET', `/foods/${entry.food_id}`);

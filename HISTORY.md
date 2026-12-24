@@ -69,3 +69,6 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 - Plats composés de plusieurs aliments ou d'autres plats.
 - Prise de masse : surplus calorique, protéines selon le poids, objectif de poids à la hausse.
 
+## 1.4.1
+
+- Repas : bouton − rouge pour supprimer un aliment directement depuis la liste.
