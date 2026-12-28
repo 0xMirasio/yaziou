@@ -1,24 +1,23 @@
 """Objectifs : Mifflin-St Jeor, moins le déficit (perte) ou plus le surplus (prise de masse) choisi.
 
-Sans suivi d'activité, on suppose une activité légère. Avec Garmin, la base est sédentaire et les calories
-actives mesurées s'ajoutent jour par jour : elles ne sont ainsi pas comptées deux fois."""
+On suppose une activité légère. Le sport saisi et les calories actives Garmin s'ajoutent jour par jour à cette
+base, qui reste la même : toute activité ajoutée augmente donc l'objectif du jour."""
 from datetime import date
 
 ACTIVITY = 1.375
-SEDENTARY = 1.2
 MIN_KCAL = {"m": 1500, "f": 1200}
 
 
-def targets(profile, weight_kg, tracked=False):
+def targets(profile, weight_kg):
     age = date.today().year - profile["birth_year"]
     bmr = 10 * weight_kg + 6.25 * profile["height_cm"] - 5 * age + (5 if profile["sex"] == "m" else -161)
-    tdee = bmr * (SEDENTARY if tracked else ACTIVITY)
+    tdee = bmr * ACTIVITY
     # Perte de poids : on retire le déficit ; prise de masse : on ajoute le surplus.
     raw = tdee + profile["deficit"] if profile["mode"] == "gain" else tdee - profile["deficit"]
     floor = MIN_KCAL[profile["sex"]]
     auto, manual = round(max(raw, floor)), profile["kcal_manual"]
     return {"bmr": round(bmr), "tdee": round(tdee), "kcal": manual or auto, "auto_kcal": auto,
-            "min_kcal": floor, "floored": raw < floor, "garmin": tracked}
+            "min_kcal": floor, "floored": raw < floor}
 
 
 def macros(kcal, mode="loss", weight_kg=70):

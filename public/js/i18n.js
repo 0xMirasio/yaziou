@@ -53,7 +53,6 @@ const EN = {
   'Garmin connecté': 'Garmin connected', 'Calories actives aujourd’hui : {kcal}': 'Active calories today: {kcal}', 'Pas encore synchronisé.': 'Not synced yet.',
   'Dernière synchro à {time}': 'Last sync at {time}', 'Synchroniser maintenant': 'Sync now', 'Déconnecter Garmin': 'Disconnect Garmin', 'Synchronisé : {kcal} kcal actives': 'Synced: {kcal} active kcal',
   'Objectif {base} kcal + {burned} kcal d’activité (Garmin)': 'Goal {base} kcal + {burned} activity kcal (Garmin)', '+ activité Garmin': '+ Garmin activity',
-  'Métabolisme de base {bmr} · dépense hors activité {tdee} · {word} {deficit} (l’activité Garmin s’ajoute chaque jour)': 'Basal metabolism {bmr} · expenditure without activity {tdee} · {word} {deficit} (Garmin activity is added each day)',
   'Clé Garmin refusée ou expirée : générez-en une nouvelle.': 'Garmin key rejected or expired: create a new one.',
   'Garmin ne répond pas, réessayez plus tard.': 'Garmin is not responding, try again later.',
   'Réponse de Garmin non reconnue : calories actives introuvables.': 'Unrecognised Garmin response: active calories not found.',
@@ -86,6 +85,9 @@ const EN = {
   'Heures': 'Hours', 'Minutes': 'Minutes', 'Calories brûlées (estimation modifiable)': 'Calories burned (editable estimate)',
   'Garmin est connecté : n’ajoutez pas une activité déjà enregistrée par votre montre, elle serait comptée deux fois.': 'Garmin is connected: do not add an activity your watch already recorded, it would count twice.',
   'Sport : + {kcal} kcal, répartis entre le déjeuner et le dîner': 'Sport: + {kcal} kcal, split between lunch and dinner',
+  'Confirmez le mot de passe': 'Confirm password', 'Les deux mots de passe sont différents.': 'The two passwords do not match.',
+  'Afficher le mot de passe': 'Show password', 'Activité synchronisée': 'Synced activity',
+  'Calories actives mesurées par Garmin, mises à jour automatiquement.': 'Active calories measured by Garmin, updated automatically.',
   // unités des aliments
   'unité': 'unit', 'part': 'serving', 'mandarine': 'tangerine', 'clémentine': 'clementine', 'orange': 'orange', 'pomme': 'apple', 'poire': 'pear',
   'banane': 'banana', 'kiwi': 'kiwi', 'pêche': 'peach', 'abricot': 'apricot', 'mangue': 'mango', 'avocat': 'avocado', 'citron': 'lemon',

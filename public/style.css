@@ -287,3 +287,12 @@ td + td { text-align: right; font-weight: 700; }
 .duration input:not([type=range]), .burn input:not([type=range]) { text-align: center; font-size: 1.3rem; }
 .burn { display: block; }
 .burn input:not([type=range]) { margin-top: 6px; }
+
+/* mot de passe */
+.password { position: relative; }
+.password input:not([type=range]) { padding-right: 52px; }
+.password button { position: absolute; right: 6px; top: 0; bottom: 0; width: 42px; display: grid; place-items: center; color: var(--muted); }
+.password svg { width: 22px; height: 22px; }
+.auth form .password { margin-bottom: 12px; }
+.auth form .password input { margin-bottom: 0; }
+.foods .no-minus { width: 36px; flex: none; margin-left: 10px; }

@@ -87,3 +87,9 @@ Première version : clone mobile de suivi alimentaire et de poids, installable s
 
 - Accueil : section Sport. Ajout d'une activité (liste de sports, durée, calories estimées et modifiables), ajoutée à l'objectif du jour, moitié au déjeuner et moitié au dîner.
 
+## 1.4.5
+
+- Connexion : bouton œil pour afficher le mot de passe ; confirmation du mot de passe à l'inscription.
+- Garmin : correction du calcul, l'activité synchronisée augmente bien l'objectif du jour (la base n'est plus abaissée).
+- Sport : les calories Garmin sont affichées dans la liste.
+

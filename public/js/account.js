@@ -1,5 +1,10 @@
-import { VERSION, api, addDays, closeAll, dial, el, fmt, formatDate, guard, html, onAction, openLayer, parseDate, iso, today } from './core.js';
+import { VERSION, api, addDays, closeAll, dial, el, fmt, formatDate, guard, html, onAction, openLayer, parseDate, iso, today, icons } from './core.js';
 import { lang, setLang, t } from './i18n.js';
+
+// Champ mot de passe avec un œil pour l'afficher.
+const passwordField = (name, label, autocomplete) => html`<div class="password">
+  <input name="${name}" type="password" placeholder="${label}" aria-label="${label}" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
+  <button type="button" data-action="reveal" aria-label="${t('Afficher le mot de passe')}" aria-pressed="false">${icons.eye}</button></div>`;
 
 export function showAuth(root, onDone) {
   let mode = localStorage.getItem('yaziou.known') ? 'login' : 'register';
@@ -11,7 +16,8 @@ export function showAuth(root, onDone) {
       <p class="muted">${register ? t('Créez votre compte pour commencer.') : t('Content de vous revoir.')}</p>
       <form novalidate>
         <input name="username" placeholder="${t('Identifiant ou e-mail')}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        <input name="password" type="password" placeholder="${register ? t('Mot de passe (8 caractères min.)') : t('Mot de passe')}" autocomplete="${register ? 'new-password' : 'current-password'}" required>
+        ${passwordField('password', register ? t('Mot de passe (8 caractères min.)') : t('Mot de passe'), register ? 'new-password' : 'current-password')}
+        ${register ? passwordField('confirm', t('Confirmez le mot de passe'), 'new-password') : ''}
         <p class="form-error" role="alert"></p>
         <button class="primary">${register ? t('Créer mon compte') : t('Se connecter')}</button>
       </form>
@@ -20,15 +26,26 @@ export function showAuth(root, onDone) {
     </main>`));
     const main = root.firstElementChild;
     onAction(main, {
+      reveal: button => {
+        const input = button.previousElementSibling, show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.innerHTML = String(show ? icons.eyeOff : icons.eye);
+        button.setAttribute('aria-pressed', show);
+      },
       switch: () => { mode = register ? 'login' : 'register'; draw(); },
       lang: () => { setLang(lang === 'fr' ? 'en' : 'fr'); draw(); },
     });
     main.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault();
-      const form = event.target, button = form.querySelector('button');
+      const form = event.target, button = form.querySelector('.primary');
+      const { confirm, ...fields } = Object.fromEntries(new FormData(form));
+      if (register && confirm !== fields.password) {
+        form.querySelector('.form-error').textContent = t('Les deux mots de passe sont différents.');
+        return;
+      }
       button.disabled = true;
       try {
-        await api('POST', '/' + mode, { ...Object.fromEntries(new FormData(form)), lang });
+        await api('POST', '/' + mode, { ...fields, lang });
         localStorage.setItem('yaziou.known', '1');
         await onDone();
       } catch (error) {
@@ -122,8 +139,7 @@ export function showSetup(root, profile, onDone) {
       <div class="burst">🎯</div>
       <h2>${t('Votre objectif')}</h2>
       <p class="huge">${fmt(result.kcal)}</p><p class="muted">${t('kcal par jour')}</p>
-      <p class="muted">${t(result.garmin ? 'Métabolisme de base {bmr} · dépense hors activité {tdee} · {word} {deficit} (l’activité Garmin s’ajoute chaque jour)'
-        : 'Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · {word} {deficit}',
+      <p class="muted">${t('Métabolisme de base {bmr} · dépense estimée {tdee} (activité légère) · {word} {deficit}',
         { bmr: fmt(result.bmr), tdee: fmt(result.tdee), deficit: fmt(result.deficit), word: gain() ? t('surplus') : t('déficit') })}</p>
       ${result.floored ? html`<p class="warning">${t('Objectif relevé au minimum conseillé de {kcal} kcal.', { kcal: fmt(result.kcal) })}</p>` : ''}
       <button class="primary">${t('C’est parti')}</button>

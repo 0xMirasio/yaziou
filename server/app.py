@@ -26,7 +26,7 @@ import nutrition
 import push
 import transfer
 
-VERSION = "1.4.4"
+VERSION = "1.4.5"
 PUBLIC = (Path(__file__).parent.parent / "public").resolve()
 COOKIE = "yaziou_session"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
@@ -121,8 +121,7 @@ def linked(conn, user_id):
 
 
 def computed_goal(conn, user_id, on, profile):
-    tracked = linked(conn, user_id) is not None
-    return nutrition.targets(profile, weight_on(conn, user_id, on, profile), tracked)["kcal"]
+    return nutrition.targets(profile, weight_on(conn, user_id, on, profile))["kcal"]
 
 
 def burned_on(conn, user_id, on):
@@ -164,7 +163,8 @@ def profile_payload(conn, user_id, today):
     del data["user_id"]
     data["age"] = date.today().year - profile["birth_year"]
     data["weight"] = weight
-    data.update(nutrition.targets(profile, weight, linked(conn, user_id) is not None))
+    data.update(nutrition.targets(profile, weight))
+    data["garmin"] = linked(conn, user_id) is not None
     return data
 
 

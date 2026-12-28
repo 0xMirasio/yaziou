@@ -117,7 +117,9 @@ function draw() {
 
     <div class="title"><h2>${t('Sport')}</h2></div>
     <section class="card">
-      <ul class="foods sports">${state.day.sports.map(s => html`<li>
+      <ul class="foods sports">${state.day.burned ? html`<li>
+        <button data-action="garmin-info"><em>⌚</em><span><strong>Garmin</strong><small>${t('Activité synchronisée')}</small></span>
+          <b class="kcal">+${fmt(state.day.burned)} kcal</b></button><span class="no-minus"></span></li>` : ''}${state.day.sports.map(s => html`<li>
         <button data-action="edit-sport" data-id="${s.id}"><em>${sportInfo(s.sport).icon}</em><span><strong>${sportInfo(s.sport).name}</strong><small>${durationText(s.minutes)}</small></span>
           <b class="kcal">+${fmt(s.kcal)} kcal</b></button>
         <button class="minus" data-action="remove-sport" data-id="${s.id}" aria-label="${t('Supprimer')} ${sportInfo(s.sport).name}">−</button></li>`)}</ul>
@@ -131,6 +133,7 @@ function draw() {
     calendar: guard(openCalendar),
     details: openDetails,
     weight: openWeight,
+    'garmin-info': () => toast(t('Calories actives mesurées par Garmin, mises à jour automatiquement.')),
     sport: () => openSports({ ...sportContext(), date: state.date, onChange: refresh }),
     'edit-sport': button => {
       const saved = state.day.sports.find(s => s.id === Number(button.dataset.id));
